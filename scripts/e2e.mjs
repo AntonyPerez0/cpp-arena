@@ -446,6 +446,34 @@ await test("mobile data: the compiler downloads only after asking, then stays sa
   await ctx.close();
 });
 
+await test("the compiler isn't downloaded on page load, only once the learner starts on the code", async () => {
+  // A fresh browser (nothing cached) on Wi-Fi: lessons and the playground load without the ~27 MB toolchain.
+  const ctx = await browser.newContext({ serviceWorkers: "block" });
+  const pg = await ctx.newPage();
+  const wasm = [];
+  pg.on("request", (r) => /\/toolchain\/.+\.(wasm|tar|pch)(\.gz)?$/.test(r.url()) && wasm.push(r.url()));
+  for (const route of [L("c-hello", 1), L("cpp-basics", 1), "/playground"]) {
+    await pg.goto(BASE + route.slice(1) + "/");
+    await pg.locator(".compiler-note", { hasText: "The compiler loads when you start coding" }).waitFor();
+    await pg.waitForLoadState("networkidle");
+    await pg.waitForTimeout(2500);
+    if (wasm.length) throw new Error(`${route} downloaded the compiler on load: ${wasm[0]}`);
+  }
+  // Typing in the code starts it, with its progress shown next to Run.
+  await pg.locator(".cm-content").first().click();
+  await pg.keyboard.press("End");
+  await pg.getByText(/Loading the compiler|Starting the compiler/).first().waitFor({ timeout: 10000 });
+  await pg.getByText("Compiler ready").first().waitFor({ timeout: 240000 });
+  if (!wasm.length) throw new Error("starting to type didn't fetch the compiler");
+  if (await pg.locator(".compiler-note").count()) throw new Error("the loading note stays after the compiler is ready");
+  // Saved now: the next page starts it by itself (from the browser's cache, no download).
+  wasm.length = 0;
+  await pg.goto(BASE + L("c-hello", 2).slice(1) + "/");
+  await pg.getByText("Compiler ready").first().waitFor({ timeout: 60000 });
+  if (wasm.length) throw new Error("downloaded the saved compiler again: " + wasm[0]);
+  await ctx.close();
+});
+
 await test("progress persisted in localStorage", async () => {
   const s = await page.evaluate(() => JSON.parse(localStorage.getItem("cpp-arena-v1")));
   if (!s.steps["c-hello-1"]?.done) throw new Error("step 1 not saved as done");

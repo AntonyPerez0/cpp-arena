@@ -3,7 +3,7 @@ import { CircleX, Play } from "lucide-react";
 import CodeEditor from "../components/CodeEditor";
 import SymbolBar from "../components/SymbolBar";
 import { DiagnosticList } from "../components/Results";
-import MobileDataCard, { useCompilerAutoload } from "../components/MobileDataCard";
+import MobileDataCard, { CompilerNote, useCompilerAutoload } from "../components/MobileDataCard";
 import { useCompilerStatus } from "../components/CompilerBadge";
 import { runOnly } from "../grader/grade";
 import { packText, unpackText } from "../lib/pack";
@@ -65,7 +65,7 @@ export default function Playground() {
   const busyRef = useRef(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const compiler = useCompilerStatus();
-  const askData = useCompilerAutoload(state.lang);
+  const askData = useCompilerAutoload(state.lang, boxRef);
   const code = state[state.lang];
 
   const update = (patch: Partial<Saved>) =>
@@ -206,6 +206,7 @@ export default function Playground() {
             Example
           </button>
         </div>
+        <CompilerNote lang={state.lang} hidden={askData} />
         {shared && (
           <p className="small">
             <label className="lbl" htmlFor="pg-link">
