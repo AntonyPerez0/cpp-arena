@@ -466,11 +466,14 @@ await test("the compiler isn't downloaded on page load, only once the learner st
   await pg.getByText("Compiler ready").first().waitFor({ timeout: 240000 });
   if (!wasm.length) throw new Error("starting to type didn't fetch the compiler");
   if (await pg.locator(".compiler-note").count()) throw new Error("the loading note stays after the compiler is ready");
-  // Saved now: the next page starts it by itself (from the browser's cache, no download).
+  // Saved now: the next page starts it by itself (from the browser's cache, no download). The
+  // playground is C++, so let its precompiled-header download finish before counting.
+  await pg.waitForLoadState("networkidle");
   wasm.length = 0;
   await pg.goto(BASE + L("c-hello", 2).slice(1) + "/");
   await pg.getByText("Compiler ready").first().waitFor({ timeout: 60000 });
-  if (wasm.length) throw new Error("downloaded the saved compiler again: " + wasm[0]);
+  const again = wasm.filter((u) => /\/(clang\.wasm|lld\.wasm|sysroot\.tar)/.test(u));
+  if (again.length) throw new Error("downloaded the saved compiler again: " + again[0]);
   await ctx.close();
 });
 
