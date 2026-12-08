@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Check, X } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link } from "../lib/router";
 import { firstStepPath, moduleById, modules, placement } from "../content";
 import { update, useStore } from "../state/store";
 import { Rep } from "../deathmatch/Reps";

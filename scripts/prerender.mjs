@@ -9,6 +9,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { marked } from "marked";
 import { loadContent } from "./load-content.mjs";
+import { withSlash } from "../src/lib/trailing-slash.js";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const DIST = path.join(ROOT, "dist");
@@ -25,7 +26,10 @@ const template = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
 const today = new Date().toISOString().slice(0, 10);
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const link = (p) => BASE + p.replace(/^\//, "");
+/** A site page's address, ending in a slash like its canonical link (/learn/, not /learn, which redirects). */
+const link = (p) => withSlash(BASE + p.replace(/^\//, ""));
+/** Gives links to site pages in generated HTML (Markdown text) their trailing slash. */
+const slashLinks = (html) => html.replace(/<a href="(\/[^"]*)"/g, (_, href) => `<a href="${withSlash(href)}"`);
 const md = (s) => marked.parse(s, { async: false });
 /** Markdown whose shallowest heading becomes <h{top}>, so the page outline has no gaps. */
 function mdAt(s, top) {
@@ -311,7 +315,7 @@ function render(p) {
     .replace(/<title>[\s\S]*?<\/title>/, "")
     .replace(/<meta name="description"[^>]*>/, "")
     .replace("</head>", `  ${head}\n  </head>`)
-    .replace('<div id="root"></div>', `<div id="root">${nav}<main id="main" class="main prerendered md">${p.body}</main></div>`);
+    .replace('<div id="root"></div>', `<div id="root">${nav}<main id="main" class="main prerendered md">${slashLinks(p.body)}</main></div>`);
 }
 
 let written = 0;
@@ -333,7 +337,7 @@ for (const m of content.modules) {
     const id = n <= ids.length ? ids[n - 1] : m.steps[n - 1]?.id;
     const s = m.steps.find((x) => x.id === id);
     if (!s) continue;
-    const to = link(stepPath(m, s)) + "/";
+    const to = link(stepPath(m, s));
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(s.title)} | ${NAME}</title>
 <link rel="canonical" href="${SITE}${stepPath(m, s)}/"><meta name="robots" content="noindex">
 <meta http-equiv="refresh" content="0; url=${to}"><script>location.replace(${JSON.stringify(to)} + location.hash)</script></head>

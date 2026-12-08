@@ -3,11 +3,16 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 import { startAutoSync } from "./lib/sync";
+import { withSlash } from "./lib/trailing-slash.js";
 
 // Old links used hash routing (#/learn/c-hello/1). Turn them into real paths.
 if (location.hash.startsWith("#/")) {
-  history.replaceState(null, "", import.meta.env.BASE_URL + location.hash.slice(2));
+  history.replaceState(null, "", withSlash(import.meta.env.BASE_URL + location.hash.slice(2)));
 }
+
+// Pages' addresses end in a slash (/learn/), like their canonical links; fix one opened without it.
+const fixed = withSlash(location.pathname);
+if (fixed !== location.pathname) history.replaceState(history.state, "", fixed + location.search + location.hash);
 
 startAutoSync();
 

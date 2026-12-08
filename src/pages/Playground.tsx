@@ -106,7 +106,7 @@ export default function Playground() {
   }, [state]);
 
   const share = async () => {
-    const url = `${location.origin}${import.meta.env.BASE_URL}playground#code=${await packText(JSON.stringify({ lang: state.lang, code, stdin: state.stdin }))}`;
+    const url = `${location.origin}${import.meta.env.BASE_URL}playground/#code=${await packText(JSON.stringify({ lang: state.lang, code, stdin: state.stdin }))}`;
     setShared(url);
     try {
       if (navigator.share) {

@@ -5,7 +5,7 @@ import { modules } from "../content";
 import { exportProgress, patchSettings, resetProgress, useStore, type Theme } from "../state/store";
 import { TEXT_SIZES } from "../lib/appearance";
 import ShareButton from "../components/ShareButton";
-import { Link } from "react-router-dom";
+import { Link } from "../lib/router";
 import { RANKS, dailyStreak, moduleProgress, rankFor, topicStats, totals } from "../state/derived";
 import { clearCompilerCache } from "../compiler/client";
 import CompilerBadge from "../components/CompilerBadge";

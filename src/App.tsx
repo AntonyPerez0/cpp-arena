@@ -1,4 +1,5 @@
-import { BrowserRouter, NavLink, Route, Routes, Link, useLocation } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation, useNavigate as useRouterNavigate } from "react-router-dom";
+import { Link, NavLink, withSlash } from "./lib/router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Menu, Moon, Sun, X } from "lucide-react";
 import { BrandMark } from "./components/Brand";
@@ -24,6 +25,20 @@ import Playground from "./pages/Playground";
 import { patchSettings, useStore } from "./state/store";
 import { useAppearance, useResolvedTheme } from "./lib/appearance";
 import { REPO_URL } from "./lib/site";
+
+/**
+ * A page's address always ends in a slash, like its canonical link (/learn/, not /learn).
+ * Fixes the address bar in place if one is opened without it (the dev server, an old link).
+ */
+function TrailingSlash() {
+  const { pathname, search, hash } = useLocation();
+  const navigate = useRouterNavigate();
+  const fixed = withSlash(pathname);
+  useEffect(() => {
+    if (fixed !== pathname) navigate(fixed + search + hash, { replace: true });
+  }, [fixed, pathname, search, hash, navigate]);
+  return null;
+}
 
 /** On navigation: scroll to the top and move keyboard/screen-reader focus to the new page's content. */
 function RouteChange() {
@@ -209,7 +224,9 @@ export default function App() {
   useAppearance();
   useStore((s) => s.settings.theme);
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+    // The base keeps its slash, so the home link is /cpp-arena/ (not /cpp-arena) on a project page.
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
+      <TrailingSlash />
       <RouteChange />
       <a className="skip-link" href="#main">
         Skip to content

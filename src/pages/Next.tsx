@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "../lib/router";
 import { nextPage } from "../content";
 import Markdown from "../components/Markdown";
 import { useTitle } from "../lib/title";
