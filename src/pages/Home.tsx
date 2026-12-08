@@ -18,7 +18,7 @@ import {
 import { useDownloadMegabytes } from "../components/MobileDataCard";
 import { useStore } from "../state/store";
 import { nextStep, rankFor, totals, dailyStreak, localDay } from "../state/derived";
-import { drills, modules, projects, pro, placement, phases, stepPath, topics } from "../content";
+import { counts, modules, placement, phases, stepPath } from "../content";
 import CompilerBadge from "../components/CompilerBadge";
 import { highlight } from "../components/highlight";
 import { useTitle } from "../lib/title";
@@ -95,9 +95,9 @@ export default function Home() {
   const next = nextStep(s);
   const r = rankFor(s.dm.best.deathmatch);
   const streak = dailyStreak(s.dm.days);
-  const projDone = projects.filter((p) => (s.projects[p.id]?.completed.length ?? 0) >= p.milestones.length).length;
+  const projDone = Object.entries(counts.projectMilestones).filter(([id, n]) => (s.projects[id]?.completed.length ?? 0) >= n).length;
   const started = t.done > 0 || s.dm.kills > 0 || s.placed.length > 0;
-  const interview = drills.filter((d) => d.id.startsWith("interview")).length;
+  const interview = counts.interviewDrills;
   const startTo = next ? stepPath(next.module, next.step) : "/deathmatch";
   const startLabel = !next ? "All lessons done. Go get reps" : t.done === 0 ? "Start learning free" : `Continue: ${next.step.title}`;
 
@@ -154,10 +154,10 @@ export default function Home() {
             [
               [modules.length, "modules"],
               [t.total, "lessons"],
-              [drills.length, "practice drills"],
-              [projects.length, "guided projects"],
-              [pro.length, "Pro Track projects"],
-              [topics.length, "topic guides"],
+              [counts.drills, "practice drills"],
+              [counts.projects, "guided projects"],
+              [counts.pro, "Pro Track projects"],
+              [counts.topics, "topic guides"],
             ] as [number, string][]
           ).map(([n, label]) => (
             <div key={label} className="fact">
@@ -206,7 +206,7 @@ export default function Home() {
               <div className="stat">
                 <div className="stat-n">
                   {projDone}
-                  <span className="muted">/{projects.length}</span>
+                  <span className="muted">/{counts.projects}</span>
                 </div>
                 <div className="stat-l">projects shipped</div>
               </div>
@@ -260,9 +260,9 @@ export default function Home() {
               algorithms, ending in a code-review capstone.
             </Feature>
             <Feature to="/deathmatch" icon={<Crosshair className="icon" />} title="Deathmatch drills">
-              {drills.length} quick reps: predict the output, fill the token, spot the bug. Every 8th rep is a boss you compile for real.
+              {counts.drills} quick reps: predict the output, fill the token, spot the bug. Every 8th rep is a boss you compile for real.
             </Feature>
-            <Feature to="/projects" icon={<Hammer className="icon" />} title={`${projects.length} guided projects`}>
+            <Feature to="/projects" icon={<Hammer className="icon" />} title={`${counts.projects} guided projects`}>
               From a calculator and a text adventure to a memory allocator, an interpreter and your own vector&lt;T&gt;.
             </Feature>
             <Feature to="/visualize" icon={<Eye className="icon" />} title="Watch code run">
@@ -277,7 +277,7 @@ export default function Home() {
             <Feature to="/daily" icon={<CalendarCheck className="icon" />} title="Daily challenge">
               {localDay() in s.daily ? "Done for today. Come back tomorrow." : "One quick problem a day, the same for everyone. Keep your streak going."}
             </Feature>
-            <Feature span="wide-md" to="/pro" icon={<Briefcase className="icon" />} title={`Pro Track: ${pro.length} projects on a real machine`}>
+            <Feature span="wide-md" to="/pro" icon={<Briefcase className="icon" />} title={`Pro Track: ${counts.pro} projects on a real machine`}>
               CMake, Git and pull requests, gdb and sanitizers, unit tests, profiling, threads and sockets, graded by GitHub Actions in your own repository,
               like a team's CI.
             </Feature>

@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
+import App, { preloadPage } from "./App";
 import "./styles.css";
 import { startAutoSync } from "./lib/sync";
 import { withSlash } from "./lib/trailing-slash.js";
@@ -23,8 +23,14 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
   });
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+// The pre-rendered page stays on screen while this page's code and content load, so the app
+// replaces it in one step instead of flashing a loading state (or a blank page).
+preloadPage(location.pathname)
+  .catch(() => {})
+  .then(() =>
+    ReactDOM.createRoot(document.getElementById("root")!).render(
+      <React.StrictMode>
+        <App />
+      </React.StrictMode>,
+    ),
+  );

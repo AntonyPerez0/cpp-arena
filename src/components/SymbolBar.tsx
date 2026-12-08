@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { EditorView } from "@codemirror/view";
+import { editorViewFor } from "./editorViews";
 
 // Keys that are slow to reach on a phone keyboard. `pair` keys put the cursor between the two characters.
 const KEYS: { label: string; text: string; name: string; pair?: boolean; move?: number }[] = [
@@ -47,7 +47,7 @@ function insert(target: Editable, text: string, pair: boolean, move: number) {
     target.focus();
     return;
   }
-  const view = EditorView.findFromDOM(target);
+  const view = editorViewFor(target);
   if (!view) return;
   const { from, to } = view.state.selection.main;
   if (move) {

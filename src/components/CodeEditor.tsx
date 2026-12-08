@@ -1,79 +1,48 @@
-import { useId, useMemo } from "react";
-import CodeMirror from "@uiw/react-codemirror";
-import { cpp } from "@codemirror/lang-cpp";
-import { oneDark } from "@codemirror/theme-one-dark";
-import { keymap, EditorView } from "@codemirror/view";
-import { Prec } from "@codemirror/state";
-import { linter, lintGutter, type Diagnostic as CmDiagnostic } from "@codemirror/lint";
-import type { Diagnostic } from "../grader/friendly";
-import { useResolvedTheme } from "../lib/appearance";
-import { lightEditorTheme } from "./lightTheme";
+import { useEffect, useState, type ComponentType } from "react";
+import type { Props } from "./CodeMirrorEditor";
 
-type Props = {
-  value: string;
-  onChange: (v: string) => void;
-  onRun?: () => void;
-  diagnostics?: Diagnostic[];
-  minHeight?: string;
-  readOnly?: boolean;
-  /** Accessible name for the editor. */
-  label?: string;
-};
+// CodeMirror is most of the code on the pages that have an editor, so it loads once the page
+// has painted. Until then the code shows as plain text in a box the editor's size.
+let Loaded: ComponentType<Props> | null = null;
+let loading: Promise<ComponentType<Props>> | null = null;
+function loadEditor() {
+  return (loading ??= import("./CodeMirrorEditor").then(
+    (m) => (Loaded = m.default),
+    (e) => {
+      loading = null;
+      throw e;
+    },
+  ));
+}
 
-export default function CodeEditor({ value, onChange, onRun, diagnostics = [], minHeight = "260px", readOnly, label = "Code editor" }: Props) {
-  const helpId = useId();
-  const theme = useResolvedTheme();
-  const extensions = useMemo(() => {
-    const diagSource = diagnostics.filter((d) => d.line > 0 && !d.inTests && d.severity !== "note");
-    return [
-      cpp(),
-      EditorView.lineWrapping,
-      // An explicit tabindex keeps the text area a tab stop that tools like axe recognise inside the scroll area.
-      EditorView.contentAttributes.of({ "aria-label": label, "aria-describedby": helpId, tabindex: "0" }),
-      lintGutter(),
-      linter(
-        (view): CmDiagnostic[] =>
-          diagSource
-            .filter((d) => d.line <= view.state.doc.lines)
-            .map((d) => {
-              const line = view.state.doc.line(d.line);
-              const from = Math.min(line.from + Math.max(d.col - 1, 0), line.to);
-              return { from, to: Math.max(from, line.to), severity: d.severity === "error" ? "error" : "warning", message: d.friendly ? `${d.message}\n\n${d.friendly}` : d.message };
-            }),
-        { delay: 0 },
-      ),
-      Prec.highest(
-        keymap.of([
-          {
-            key: "Mod-Enter",
-            run: () => {
-              onRun?.();
-              return true;
-            },
-          },
-        ]),
-      ),
-    ];
-  }, [diagnostics, onRun, label, helpId]);
-
+function Placeholder({ value, minHeight = "260px" }: Pick<Props, "value" | "minHeight">) {
   return (
     <div className="editor">
-      <p id={helpId} className="visually-hidden">
-        Tab inserts indentation. To leave the editor with the keyboard, press Escape, then Tab. Control or Command plus Enter runs the checks.
-      </p>
-      <CodeMirror
-        value={value}
-        onChange={onChange}
-        theme={theme === "light" ? lightEditorTheme : oneDark}
-        extensions={extensions}
-        minHeight={minHeight}
-        readOnly={readOnly}
-        basicSetup={{ tabSize: 4, foldGutter: false, highlightActiveLine: true, autocompletion: true }}
-        indentWithTab
-        onCreateEditor={(view) => {
-          (window as unknown as { __cmView?: unknown }).__cmView = view;
-        }}
-      />
+      <div className="cm-editor editor-loading" style={{ minHeight }}>
+        <pre className="cm-scroller">{value}</pre>
+      </div>
     </div>
   );
+}
+
+export default function CodeEditor(props: Props) {
+  const [Editor, setEditor] = useState(() => Loaded);
+  useEffect(() => {
+    if (Editor) return;
+    let live = true;
+    // After the next frame, so the page paints before the editor's code starts downloading.
+    const frame = requestAnimationFrame(() =>
+      setTimeout(() =>
+        loadEditor().then(
+          (C) => live && setEditor(() => C),
+          () => {},
+        ),
+      ),
+    );
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [Editor]);
+  return Editor ? <Editor {...props} /> : <Placeholder value={props.value} minHeight={props.minHeight} />;
 }

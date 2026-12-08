@@ -1,5 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { fileURLToPath } from "node:url";
+import { contentChunks } from "./scripts/vite-content-chunks.mjs";
 
 // browsercc's Emscripten glue references its .wasm via new URL(..., import.meta.url),
 // which makes Vite copy 65 MB of wasm into /assets. We load the toolchain
@@ -55,11 +57,25 @@ function preloadFonts(): Plugin {
 // domain; CI sets BASE_PATH to /<repo>/ when publishing to a github.io project page.
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
-  plugins: [react(), skipBrowserccWasm(), cloudflareAnalytics(), preloadFonts()],
+  plugins: [react(), contentChunks(fileURLToPath(new URL(".", import.meta.url))), skipBrowserccWasm(), cloudflareAnalytics(), preloadFonts()],
   worker: { format: "es", plugins: () => [skipBrowserccWasm()] },
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 1500,
+    rolldownOptions: {
+      output: {
+        // Pages, the editor (CodeMirror) and the course content load on demand (src/App.tsx,
+        // src/components/CodeEditor.tsx, scripts/vite-content-chunks.mjs). These groups keep
+        // what every page shares in stable chunks: React and the router change rarely, so they
+        // stay cached across deploys; the icons would otherwise be dozens of tiny files.
+        codeSplitting: {
+          groups: [
+            { name: "react", test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/ },
+            { name: "icons", test: /node_modules[\\/]lucide-react[\\/]/ },
+          ],
+        },
+      },
+    },
   },
   optimizeDeps: {
     exclude: ["browsercc"],

@@ -474,6 +474,39 @@ await test("the compiler isn't downloaded on page load, only once the learner st
   await ctx.close();
 });
 
+await test("pages load only the code and content they need, and keep the pre-rendered page until it's ready", async () => {
+  const ctx = await browser.newContext({ serviceWorkers: "block" });
+  const pg = await ctx.newPage();
+  const scripts = [];
+  pg.on("request", (r) => r.url().endsWith(".js") && scripts.push(new URL(r.url()).pathname.split("/").pop()));
+  // After the HTML has been parsed, the main content never empties and the loading fallback never shows.
+  await ctx.addInitScript(() => {
+    window.__blank = false;
+    document.addEventListener("DOMContentLoaded", () => {
+      new MutationObserver(() => {
+        const t = document.querySelector("#main")?.innerText.trim() ?? "";
+        if (!t || t === "Loading…") window.__blank = true;
+      }).observe(document.body, { subtree: true, childList: true });
+    });
+  });
+  const has = (name) => scripts.some((f) => f.startsWith(name + "-"));
+  for (const [route, want, not] of [
+    ["", ["Home"], ["CodeMirrorEditor", "drills", "projects", "topics", "StepPage"]],
+    ["learn/", ["Learn"], ["CodeMirrorEditor", "drills", "Home"]],
+    [L("c-hello", 3).slice(1) + "/", ["StepPage", "c-hello", "CodeMirrorEditor"], ["drills", "projects", "cpp-basics"]],
+    ["topics/c-pointers/", ["topics"], ["CodeMirrorEditor", "drills"]],
+  ]) {
+    scripts.length = 0;
+    await pg.goto(BASE + route);
+    await pg.locator("#main h1").first().waitFor();
+    await pg.waitForLoadState("networkidle");
+    for (const w of want) if (!has(w)) throw new Error(`/${route} didn't load ${w}: ${scripts.join(", ")}`);
+    for (const n of not) if (has(n)) throw new Error(`/${route} loaded ${n}, which it doesn't need`);
+    if (await pg.evaluate(() => window.__blank)) throw new Error(`/${route} went blank before the app showed the page`);
+  }
+  await ctx.close();
+});
+
 await test("progress persisted in localStorage", async () => {
   const s = await page.evaluate(() => JSON.parse(localStorage.getItem("cpp-arena-v1")));
   if (!s.steps["c-hello-1"]?.done) throw new Error("step 1 not saved as done");
