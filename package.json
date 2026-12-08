@@ -41,7 +41,7 @@
     "@vitejs/plugin-react": "^4.7.0",
     "playwright": "^1.63.0",
     "typescript": "^5.9.3",
-    "vite": "^5.4.21",
+    "vite": "^8.4.1",
     "yaml": "^2.9.1"
   },
   "description": "Learn C and C++ from zero to advanced with real in-browser compilation, deathmatch reps and projects."
