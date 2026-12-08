@@ -64,6 +64,14 @@ const moduleCount = content.modules.length;
 const stepCount = content.modules.reduce((n, m) => n + m.steps.length, 0);
 
 const pages = [];
+/** The canonical address of a route (always with its trailing slash). */
+const pageUrl = (route) => (route === "/" ? SITE + "/" : `${SITE}${route}/`);
+/** BreadcrumbList structured data: Home, then each [name, route]; the last one is the page itself. */
+const breadcrumbs = (...trail) => ({
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: [["Home", "/"], ...trail].map(([name, route], i) => ({ "@type": "ListItem", position: i + 1, name, item: pageUrl(route) })),
+});
 function page(route, { title, description, body, index = true, type = "website", jsonld = null }) {
   pages.push({ route, title, description, body, index, type, jsonld });
 }
@@ -131,19 +139,22 @@ for (const m of content.modules) {
       title: `${s.title} · ${m.title} (${m.lang === "c" ? "C" : "C++"}) | ${NAME}`,
       description: summary(s.text),
       type: "article",
-      jsonld: {
-        "@context": "https://schema.org",
-        "@type": "LearningResource",
-        name: s.title,
-        description: summary(s.text),
-        learningResourceType: "Exercise",
-        interactivityType: "active",
-        isAccessibleForFree: true,
-        inLanguage: "en",
-        programmingLanguage: m.lang === "c" ? "C" : "C++",
-        isPartOf: { "@type": "Course", name: courseLd.name, url: SITE + "/" },
-        url: `${SITE}${stepPath(m, s)}/`,
-      },
+      jsonld: [
+        {
+          "@context": "https://schema.org",
+          "@type": "LearningResource",
+          name: s.title,
+          description: summary(s.text),
+          learningResourceType: "Exercise",
+          interactivityType: "active",
+          isAccessibleForFree: true,
+          inLanguage: "en",
+          programmingLanguage: m.lang === "c" ? "C" : "C++",
+          isPartOf: { "@type": "Course", name: courseLd.name, url: SITE + "/" },
+          url: `${SITE}${stepPath(m, s)}/`,
+        },
+        breadcrumbs(["Learn", "/learn"], [s.title, stepPath(m, s)]),
+      ],
       body: `<nav aria-label="Breadcrumb"><a href="${link("/learn")}">Learn</a> › ${esc(m.phase)} › ${esc(m.title)}</nav>
 <p>Step ${i + 1} of ${m.steps.length}</p>
 <h1>${esc(s.title)}</h1>
@@ -171,6 +182,7 @@ for (const p of content.projects) {
   page(`/projects/${p.id}`, {
     title: `${p.title}: a ${p.lang === "c" ? "C" : "C++"} project | ${NAME}`,
     description: summary(p.summary),
+    jsonld: breadcrumbs(["Projects", "/projects"], [p.title, `/projects/${p.id}`]),
     body: `<h1>${esc(p.title)}</h1><p>${esc(p.summary)}</p><h2>Milestones</h2><ol>${p.milestones.map((ms) => `<li>${esc(ms.title)}</li>`).join("")}</ol>`,
   });
 }
@@ -185,6 +197,7 @@ for (const p of content.pro) {
     title: `${p.title} | Pro Track | ${NAME}`,
     description: summary(p.summary),
     type: "article",
+    jsonld: breadcrumbs(["Pro Track", "/pro"], [p.title, `/pro/${p.id}`]),
     body: `<h1>${esc(p.title)}</h1>${md(p.readme.replace(/^# .*\n+/, ""))}`,
   });
 }
@@ -206,18 +219,21 @@ for (const t of topics) {
     title: `${t.title} | ${NAME}`,
     description: t.description,
     type: "article",
-    jsonld: {
-      "@context": "https://schema.org",
-      "@type": "TechArticle",
-      headline: t.title,
-      description: t.description,
-      proficiencyLevel: "Beginner",
-      programmingLanguage: lang,
-      inLanguage: "en",
-      isAccessibleForFree: true,
-      url: `${SITE}/topics/${t.slug}/`,
-      isPartOf: { "@type": "Course", name: courseLd.name, url: SITE + "/" },
-    },
+    jsonld: [
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        headline: t.title,
+        description: t.description,
+        proficiencyLevel: "Beginner",
+        programmingLanguage: lang,
+        inLanguage: "en",
+        isAccessibleForFree: true,
+        url: `${SITE}/topics/${t.slug}/`,
+        isPartOf: { "@type": "Course", name: courseLd.name, url: SITE + "/" },
+      },
+      breadcrumbs(["Topics", "/topics"], [t.title, `/topics/${t.slug}`]),
+    ],
     body: `<nav aria-label="Breadcrumb"><a href="${link("/topics")}">Topics</a> › ${lang}</nav>
 <h1>${esc(t.title)}</h1>
 <p>${esc(t.description)}</p>
@@ -242,6 +258,7 @@ for (const v of visuals) {
     title: `${v.title}: step-by-step ${v.lang === "c" ? "C" : "C++"} visualization | ${NAME}`,
     description: summary(v.summary + " " + v.text),
     type: "article",
+    jsonld: breadcrumbs(["Watch code run", "/visualize"], [v.title, `/visualize/${v.id}`]),
     body: `<nav aria-label="Breadcrumb"><a href="${link("/visualize")}">Watch code run</a> › ${esc(m?.title ?? "")}</nav>
 <h1>${esc(v.title)}</h1>
 ${md(v.text)}

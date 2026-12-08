@@ -1047,6 +1047,14 @@ await test("SEO: real URLs, per-page metadata, sitemap and old hash links", asyn
     [/<h1>Change the caller's variable<\/h1>/, "pre-rendered content"],
   ])
     if (!re.test(step)) throw new Error("step page is missing its " + what);
+  // Lessons, topics, projects, pro and visualization pages carry a BreadcrumbList ending at the page's own address.
+  for (const [route, middle] of [[L("c-pointers", 2), "/learn/"], ["/topics/c-pointers", "/topics/"], ["/projects/calculator", "/projects/"], ["/pro/toolchain", "/pro/"], ["/visualize/list-push", "/visualize/"]]) {
+    const html = await get(route.slice(1) + "/");
+    const lds = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+    const crumbs = lds.find((j) => j["@type"] === "BreadcrumbList")?.itemListElement ?? [];
+    const items = crumbs.map((c) => new URL(c.item).pathname);
+    if (crumbs.length !== 3 || items[1] !== middle || items[2] !== route + "/" || crumbs.some((c, i) => c.position !== i + 1 || !c.name)) throw new Error(`${route} has a wrong BreadcrumbList: ${JSON.stringify(crumbs)}`);
+  }
   const home = await get("");
   if (!/"@type":"Course"/.test(home)) throw new Error("home page has no Course structured data");
   const sitemap = await get("sitemap.xml");
