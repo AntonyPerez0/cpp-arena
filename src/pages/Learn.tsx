@@ -16,6 +16,7 @@ export default function Learn() {
     <div className="learn">
       <div className="page-head">
         <h1>Curriculum</h1>
+        {/* scripts/prerender.mjs puts the same paragraph in the pre-rendered page, so the largest text (LCP) is there from the first paint. */}
         <p className="muted">C first, because it makes memory and pointers concrete. Then C++, where RAII and the standard library solve the problems you felt in C.</p>
         <p className="small">
           Already know some of this? <Link to="/placement">Take the placement quiz</Link> to find your starting point.

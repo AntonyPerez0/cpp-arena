@@ -15,11 +15,19 @@ function loadEditor() {
   ));
 }
 
+// One element per line, like CodeMirror's own: a single block holding the whole program would
+// be the largest thing the app paints, and so become the page's LCP element at that moment.
 function Placeholder({ value, minHeight = "260px" }: Pick<Props, "value" | "minHeight">) {
   return (
     <div className="editor">
       <div className="cm-editor editor-loading" style={{ minHeight }}>
-        <pre className="cm-scroller">{value}</pre>
+        <div className="cm-scroller">
+          <div className="editor-lines">
+            {value.split("\n").map((line, i) => (
+              <div key={i}>{line || "\u00a0"}</div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

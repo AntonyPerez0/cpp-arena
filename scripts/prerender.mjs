@@ -119,8 +119,10 @@ for (const m of content.modules) {
 page("/learn", {
   title: `All C and C++ lessons (${moduleCount} modules) | ${NAME}`,
   description: `The full curriculum: ${moduleCount} modules and ${stepCount} interactive steps covering C, C++, the standard library, modern C++, data structures and algorithms.`,
+  // The intro paragraph is the app's (src/pages/Learn.tsx), with its classes: it's the page's largest
+  // text, so with it here the app's render doesn't paint a larger element (a later LCP).
   body:
-    `<h1>Learn</h1>` +
+    `<div class="learn"><div class="page-head"><h1>Learn</h1><p class="muted">C first, because it makes memory and pointers concrete. Then C++, where RAII and the standard library solve the problems you felt in C.</p></div></div>` +
     phases
       .map(
         (ph) =>
