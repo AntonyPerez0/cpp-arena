@@ -1,29 +1,63 @@
-import { BrowserRouter, NavLink, Route, Routes, Link, useLocation } from "react-router-dom";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BrowserRouter, Route, Routes, matchRoutes, useLocation, useNavigate as useRouterNavigate } from "react-router-dom";
+import { Link, NavLink, withSlash } from "./lib/router";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Menu, Moon, Sun, X } from "lucide-react";
 import { BrandMark } from "./components/Brand";
 import { ArenaFamily, ArenaMenuLinks, ArenaSwitcher } from "./components/Arenas";
 import CompilerBadge from "./components/CompilerBadge";
-import Home from "./pages/Home";
-import Learn from "./pages/Learn";
-import StepPage from "./pages/StepPage";
-import Deathmatch from "./pages/Deathmatch";
-import Projects from "./pages/Projects";
-import ProjectPage from "./pages/ProjectPage";
-import Profile from "./pages/Profile";
-import Pro from "./pages/Pro";
-import ProPage from "./pages/ProPage";
-import NotFound from "./pages/NotFound";
-import { VisualIndex, VisualPage } from "./pages/Visualize";
-import Placement from "./pages/Placement";
-import Daily from "./pages/Daily";
-import { TopicIndex, TopicPage } from "./pages/Topics";
-import Certificate from "./pages/Certificate";
-import Next from "./pages/Next";
-import Playground from "./pages/Playground";
 import { patchSettings, useStore } from "./state/store";
 import { useAppearance, useResolvedTheme } from "./lib/appearance";
 import { REPO_URL } from "./lib/site";
+import { lazyPage } from "./lib/lazyPage";
+import { need, needModule } from "./content";
+
+// Each page's code (and the editor, for pages that have one) loads when the page is first
+// opened, with the content it needs, so no page downloads the whole site.
+const topicsPage = () => import("./pages/Topics");
+const visualizePage = () => import("./pages/Visualize");
+const routes = [
+  { path: "/", page: lazyPage(() => import("./pages/Home")) },
+  { path: "/learn", page: lazyPage(() => import("./pages/Learn")) },
+  { path: "/learn/:moduleId/:stepKey", page: lazyPage(() => import("./pages/StepPage"), (p) => needModule(p.moduleId ?? "")) },
+  { path: "/deathmatch", page: lazyPage(() => import("./pages/Deathmatch"), () => need("drills")) },
+  { path: "/projects", page: lazyPage(() => import("./pages/Projects"), () => need("projects")) },
+  { path: "/projects/:projectId", page: lazyPage(() => import("./pages/ProjectPage"), () => need("projects")) },
+  { path: "/pro", page: lazyPage(() => import("./pages/Pro"), () => need("pro")) },
+  { path: "/pro/:projectId", page: lazyPage(() => import("./pages/ProPage"), () => need("pro")) },
+  { path: "/profile", page: lazyPage(() => import("./pages/Profile"), () => need("drills")) },
+  { path: "/placement", page: lazyPage(() => import("./pages/Placement")) },
+  { path: "/daily", page: lazyPage(() => import("./pages/Daily"), () => need("drills")) },
+  { path: "/certificate", page: lazyPage(() => import("./pages/Certificate"), () => need("pro")) },
+  { path: "/next", page: lazyPage(() => import("./pages/Next")) },
+  { path: "/playground", page: lazyPage(() => import("./pages/Playground")) },
+  { path: "/topics", page: lazyPage(() => topicsPage().then((m) => ({ default: m.TopicIndex })), () => need("topics")) },
+  { path: "/topics/:slug", page: lazyPage(() => topicsPage().then((m) => ({ default: m.TopicPage })), () => need("topics")) },
+  { path: "/visualize", page: lazyPage(() => visualizePage().then((m) => ({ default: m.VisualIndex }))) },
+  { path: "/visualize/:id", page: lazyPage(() => visualizePage().then((m) => ({ default: m.VisualPage }))) },
+  { path: "*", page: lazyPage(() => import("./pages/NotFound")) },
+];
+
+/** Load the page at this address (a path including the site's base) before the app first renders. */
+export function preloadPage(pathname: string): Promise<void> {
+  const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+  const path = pathname.startsWith(base) ? pathname.slice(base.length) || "/" : pathname;
+  const match = matchRoutes(routes, path)?.[0];
+  return match ? match.route.page.preload(match.params) : Promise.resolve();
+}
+
+/**
+ * A page's address always ends in a slash, like its canonical link (/learn/, not /learn).
+ * Fixes the address bar in place if one is opened without it (the dev server, an old link).
+ */
+function TrailingSlash() {
+  const { pathname, search, hash } = useLocation();
+  const navigate = useRouterNavigate();
+  const fixed = withSlash(pathname);
+  useEffect(() => {
+    if (fixed !== pathname) navigate(fixed + search + hash, { replace: true });
+  }, [fixed, pathname, search, hash, navigate]);
+  return null;
+}
 
 /** On navigation: scroll to the top and move keyboard/screen-reader focus to the new page's content. */
 function RouteChange() {
@@ -209,34 +243,23 @@ export default function App() {
   useAppearance();
   useStore((s) => s.settings.theme);
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+    // The base keeps its slash, so the home link is /cpp-arena/ (not /cpp-arena) on a project page.
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
+      <TrailingSlash />
       <RouteChange />
       <a className="skip-link" href="#main">
         Skip to content
       </a>
       <Header />
       <Main>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/learn" element={<Learn />} />
-          <Route path="/learn/:moduleId/:stepKey" element={<StepPage />} />
-          <Route path="/deathmatch" element={<Deathmatch />} />
-          <Route path="/projects" element={<Projects />} />
-          <Route path="/projects/:projectId" element={<ProjectPage />} />
-          <Route path="/pro" element={<Pro />} />
-          <Route path="/pro/:projectId" element={<ProPage />} />
-          <Route path="/profile" element={<Profile />} />
-          <Route path="/placement" element={<Placement />} />
-          <Route path="/daily" element={<Daily />} />
-          <Route path="/certificate" element={<Certificate />} />
-          <Route path="/next" element={<Next />} />
-          <Route path="/playground" element={<Playground />} />
-          <Route path="/topics" element={<TopicIndex />} />
-          <Route path="/topics/:slug" element={<TopicPage />} />
-          <Route path="/visualize" element={<VisualIndex />} />
-          <Route path="/visualize/:id" element={<VisualPage />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        {/* Navigation waits for the next page in a transition, so this shows only if a page is opened before it has loaded. */}
+        <Suspense fallback={<p className="muted">Loading…</p>}>
+          <Routes>
+            {routes.map(({ path, page: Page }) => (
+              <Route key={path} path={path} element={<Page />} />
+            ))}
+          </Routes>
+        </Suspense>
       </Main>
       <Footer />
     </BrowserRouter>

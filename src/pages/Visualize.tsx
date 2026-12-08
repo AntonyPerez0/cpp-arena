@@ -1,4 +1,5 @@
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { Link } from "../lib/router";
 import { ArrowLeft, ArrowRight, ChevronRight } from "lucide-react";
 import { moduleById, modules, stepPath } from "../content";
 import { visualById, visuals } from "../content/visuals";

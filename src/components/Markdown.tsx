@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { marked } from "marked";
 import { highlightHtml } from "./highlight";
+import { withSlash } from "../lib/trailing-slash.js";
 
 marked.setOptions({ gfm: true, breaks: false });
 // C and C++ code blocks get the same colors as the rest of the site.
@@ -22,17 +23,20 @@ function shiftHeadings(html: string, top: number): string {
   return html.replace(/<(\/?)h([1-6])([\s>])/g, (_, slash, n, after) => `<${slash}h${Math.min(6, Math.max(1, Number(n) + shift))}${after}`);
 }
 
+/** Links to site pages get the trailing slash their canonical address has (/learn/, not /learn). */
+const slashLinks = (html: string) => html.replace(/<a href="(\/[^"]*)"/g, (_, href: string) => `<a href="${withSlash(href)}"`);
+
 /** Renders trusted lesson markdown (content is authored in this repo). `top` sets the level of the text's first heading. */
 export default function Markdown({ text, className = "", top }: { text: string; className?: string; top?: number }) {
   // Code blocks and tables can scroll sideways (tables do on phones), so they must be reachable with the keyboard.
   const html = useMemo(() => {
-    const out = (marked.parse(text, { async: false }) as string).replace(/<(pre|table)>/g, '<$1 tabindex="0">');
+    const out = slashLinks(marked.parse(text, { async: false }) as string).replace(/<(pre|table)>/g, '<$1 tabindex="0">');
     return top ? shiftHeadings(out, top) : out;
   }, [text, top]);
   return <div className={"md " + className} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 export function InlineMd({ text }: { text: string }) {
-  const html = useMemo(() => marked.parseInline(text, { async: false }) as string, [text]);
+  const html = useMemo(() => slashLinks(marked.parseInline(text, { async: false }) as string), [text]);
   return <span dangerouslySetInnerHTML={{ __html: html }} />;
 }

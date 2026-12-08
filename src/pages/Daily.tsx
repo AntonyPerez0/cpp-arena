@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "../lib/router";
 import { drills } from "../content";
 import type { Drill } from "../content/types";
 import { update, useStore } from "../state/store";
@@ -8,12 +8,14 @@ import { recordRep, topicTitle } from "../deathmatch/engine";
 import { Rep, Death } from "../deathmatch/Reps";
 import { useTitle } from "../lib/title";
 
-const pool = drills.filter((d) => d.type !== "boss").sort((a, b) => a.id.localeCompare(b.id));
+// Built on first use: this module can load before the drills have (see src/content/index.ts).
+let pool: Drill[] | null = null;
 
 /** Today's drill: the same for everyone on the same date. */
 export function dailyDrill(day: string): Drill {
   let h = 2166136261;
   for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  pool ??= drills.filter((d) => d.type !== "boss").sort((a, b) => a.id.localeCompare(b.id));
   return pool[h % pool.length];
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "../lib/router";
 import { allSteps, modules, pro } from "../content";
 import { patchSettings, useStore, type State } from "../state/store";
 import { rankFor } from "../state/derived";
@@ -135,7 +135,7 @@ export default function Certificate() {
             <button
               className="btn"
               onClick={async () => {
-                const url = `${location.origin}${import.meta.env.BASE_URL}certificate#view=${encode(c)}`;
+                const url = `${location.origin}${import.meta.env.BASE_URL}certificate/#view=${encode(c)}`;
                 await navigator.clipboard.writeText(url);
                 setCopied(c.kind);
               }}

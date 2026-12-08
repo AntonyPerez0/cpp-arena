@@ -1,9 +1,11 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { EditorView } from "@codemirror/view";
+import { editorViewFor } from "./editorViews";
 
 // Keys that are slow to reach on a phone keyboard. `pair` keys put the cursor between the two characters.
+// `name` is the button's accessible name: where the label has letters, the name includes them, so
+// a speech-input user can say what they see ("Tab", "backslash n") (WCAG 2.5.3, label in name).
 const KEYS: { label: string; text: string; name: string; pair?: boolean; move?: number }[] = [
-  { label: "Tab", text: "    ", name: "indent" },
+  { label: "Tab", text: "    ", name: "Tab (indent)" },
   { label: "{ }", text: "{}", name: "braces", pair: true },
   { label: "( )", text: "()", name: "parentheses", pair: true },
   { label: "[ ]", text: "[]", name: "square brackets", pair: true },
@@ -24,7 +26,7 @@ const KEYS: { label: string; text: string; name: string; pair?: boolean; move?: 
   { label: "%", text: "%", name: "percent" },
   { label: "_", text: "_", name: "underscore" },
   { label: "::", text: "::", name: "double colon" },
-  { label: "\\n", text: "\\n", name: "newline escape" },
+  { label: "\\n", text: "\\n", name: "\\n (newline escape)" },
   { label: "←", text: "", name: "cursor left", move: -1 },
   { label: "→", text: "", name: "cursor right", move: 1 },
 ];
@@ -47,7 +49,7 @@ function insert(target: Editable, text: string, pair: boolean, move: number) {
     target.focus();
     return;
   }
-  const view = EditorView.findFromDOM(target);
+  const view = editorViewFor(target);
   if (!view) return;
   const { from, to } = view.state.selection.main;
   if (move) {

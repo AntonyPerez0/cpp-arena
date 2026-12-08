@@ -1,3 +1,5 @@
+import { withSlash } from "./trailing-slash.js";
+
 // Where the project lives. Reports and the footer link here.
 export const REPO = "AntonyPerez0/cpp-arena";
 export const REPO_URL = `https://github.com/${REPO}`;
@@ -23,7 +25,7 @@ export function reportUrl(r: ReportInfo): string {
   const body = [
     `**${r.kind}:** ${r.title}`,
     `**ID:** \`${r.id}\``,
-    r.path ? `**Page:** ${SITE_URL}${r.path}` : "",
+    r.path ? `**Page:** ${SITE_URL}${withSlash(r.path)}` : "",
     "",
     "**What went wrong?**",
     "<!-- For example: the hint is confusing, my correct answer was marked wrong, a typo, the explanation is unclear. -->",

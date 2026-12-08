@@ -227,6 +227,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 1.4rem 0; }
 .btn-yes { background: var(--pass-bg); border-color: var(--pass-line); color: var(--pass-fg); font-size: 1.05rem; padding: 0.8rem 1.4rem; }
 .btn-no { background: var(--fail-bg); border-color: var(--fail-line); color: var(--fail-fg); font-size: 1.05rem; padding: 0.8rem 1.4rem; }
 .linkish { background: none; border: 0; color: var(--accent2); cursor: pointer; font: inherit; font-size: 0.875rem; padding: 0; }
+.compiler-note { margin: 0.5rem 0 0; }
+.compiler-note .linkish { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .pulse { animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(253 230 138 / 0); } 50% { box-shadow: 0 0 0 5px rgb(253 230 138 / 0.2); } }
 kbd { font-family: var(--mono); font-size: 0.72em; font-weight: 600; line-height: 1; padding: 0.22em 0.4em; border-radius: 5px; border: 1px solid currentColor; opacity: 0.6; }
@@ -329,6 +331,8 @@ button.pill:hover { border-color: var(--line-strong); color: var(--text); }
 .editor .cm-editor { background: var(--code-bg); }
 .editor .cm-gutters { background: var(--code-bg); border-right: 1px solid var(--line); }
 .editor .cm-scroller { font-family: var(--mono); line-height: 1.65; }
+/* The code, shown as text until the editor (CodeMirror) has loaded: laid out like the editor's lines, gutter included. */
+.editor-loading .editor-lines { margin: 0; padding: 4px 6px 4px calc(3ch + 2.6rem); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .actions { display: flex; gap: 0.6rem; flex-wrap: wrap; margin: 0.9rem 0; align-items: center; }
 .codeview { background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; margin: 0; overflow-x: auto; font-family: var(--mono); font-size: 0.88rem; line-height: 1.65; white-space: pre; color: var(--code-fg); }
 .fillcode { line-height: 2.1; }

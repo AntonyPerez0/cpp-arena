@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Play } from "lucide-react";
-import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
-import { moduleById, drills, findStep, stepPath } from "../content";
+import { useLocation, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "../lib/router";
+import { counts, moduleById, findStep, stepPath } from "../content";
 import { getState, patchPart, patchStep, useStore, type StepProgress } from "../state/store";
 import Markdown from "../components/Markdown";
 import Workbench from "../components/Workbench";
@@ -95,7 +96,7 @@ export default function StepPage() {
       }
       const first = !getState().steps[step.id]?.done;
       // Drills this step teaches that the learner hasn't met yet join Deathmatch now.
-      const newDrills = first && !getState().settings.unlockAll ? drills.filter((d) => d.step === step.id && !getState().drills[d.id] && !getState().placed.includes(d.topic)).length : 0;
+      const newDrills = first && !getState().settings.unlockAll ? (counts.drillsByStep[step.id] ?? []).filter(([id, topic]) => !getState().drills[id] && !getState().placed.includes(topic)).length : 0;
       // Clean means no hints on any of the step's challenges and no peeking at the last one's solution.
       const sp = getState().steps[step.id];
       const cleanFirst = hintsUsed === 0 && !sawSolution && (sp?.hintsUsed ?? 0) === 0 && Object.values(sp?.parts ?? {}).every((p) => p.hintsUsed === 0);

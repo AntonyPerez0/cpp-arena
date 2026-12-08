@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "../lib/router";
 import { useTitle } from "../lib/title";
 
 export default function NotFound() {

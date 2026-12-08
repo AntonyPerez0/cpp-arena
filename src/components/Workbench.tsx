@@ -9,7 +9,7 @@ import Results, { DiagnosticList } from "./Results";
 import Markdown from "./Markdown";
 import { CodeView } from "./highlight";
 import { useCompilerStatus } from "./CompilerBadge";
-import MobileDataCard, { useCompilerAutoload } from "./MobileDataCard";
+import MobileDataCard, { CompilerNote, useCompilerAutoload } from "./MobileDataCard";
 import SymbolBar from "./SymbolBar";
 import ReportLink from "./ReportLink";
 import type { ReportInfo } from "../lib/site";
@@ -55,8 +55,9 @@ export default function Workbench({ ex, initialCode, initialBlanks, hintsUsed, o
   const busyRef = useRef(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
-  // Start the compiler download right away, unless that would cost mobile data: then ask first.
-  const askData = useCompilerAutoload(ex.lang);
+  // The compiler loads once the learner starts on the exercise (or at once if it's already saved);
+  // on mobile data, ask first.
+  const askData = useCompilerAutoload(ex.lang, boxRef);
 
   const source = isFill ? fillTemplate(ex.seed, blanks) : code;
 
@@ -156,6 +157,7 @@ export default function Workbench({ ex, initialCode, initialBlanks, hintsUsed, o
           Reset
         </button>
       </div>
+      <CompilerNote lang={ex.lang} hidden={askData} />
 
       {showConsole && (
         <div className="freerun">
