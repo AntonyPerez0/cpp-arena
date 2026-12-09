@@ -9,10 +9,10 @@ import { Link } from "../lib/router";
 import { RANKS, dailyStreak, moduleProgress, rankFor, topicStats, totals } from "../state/derived";
 import { clearCompilerCache } from "../compiler/client";
 import CompilerBadge from "../components/CompilerBadge";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 export default function Profile() {
-  useTitle("Your progress");
+  useTitle(titles.profile());
   const s = useStore((x) => x);
   const r = rankFor(s.dm.best.deathmatch);
   const mb = useDownloadMegabytes();

@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import { Link } from "../lib/router";
 import { pro } from "../content";
 import { useStore } from "../state/store";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 export const STARTER_FILE = "pro/cpp-arena-pro.tar.gz";
 
@@ -37,7 +37,7 @@ export function CopyBox({ text }: { text: string }) {
 }
 
 export default function Pro() {
-  useTitle("Pro Track");
+  useTitle(titles.pro());
   const s = useStore((x) => x);
   const done = pro.filter((p) => s.pro[p.id]).length;
   const hours = pro.reduce((n, p) => n + p.hours, 0);

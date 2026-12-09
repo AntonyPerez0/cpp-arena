@@ -7,7 +7,7 @@ import Clang from "browsercc/dist/clang.js";
 // @ts-ignore - emscripten glue has no types
 import LLD from "browsercc/dist/lld.js";
 import { Toolchain } from "./core.js";
-import { CACHE_PREFIX, fetchManifest, type Manifest } from "./manifest";
+import { CACHE_PREFIX, fetchManifest, toolchainUrl, type Manifest } from "./manifest";
 
 const canGunzip = typeof DecompressionStream === "function";
 /** The number of bytes actually downloaded for a file. */
@@ -50,7 +50,7 @@ async function fetchCached(file: string): Promise<ArrayBuffer> {
   }
   // The gzip copy is about a third of the size; the browser unpacks it as it arrives.
   const gz = canGunzip && !!manifest?.gzip?.[file];
-  const res = await fetch(gz ? url + ".gz" : url).catch(() => null);
+  const res = await fetch(toolchainUrl(manifest!, base, file, gz)).catch(() => null);
   if (!res) throw new Error("couldn't download the compiler (check your connection)");
   if (!res.ok || !res.body) throw new Error(`couldn't download ${file} (HTTP ${res.status})`);
   let got = 0;

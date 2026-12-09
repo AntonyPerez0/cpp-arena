@@ -2,13 +2,13 @@ import type { MouseEvent } from "react";
 import { useNavigate } from "../lib/router";
 import { nextPage } from "../content";
 import Markdown from "../components/Markdown";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 const BASE = import.meta.env.BASE_URL;
 
 /** "Where to go next": books, practice, projects. Site links in the text stay inside the app. */
 export default function Next() {
-  useTitle("Where to go next");
+  useTitle(titles.next(nextPage));
   const nav = useNavigate();
   // The text links to site pages as /pro, /daily...; add the base path the site is served under.
   const text = nextPage.body.replace(/\]\(\//g, "](" + BASE);

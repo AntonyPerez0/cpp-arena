@@ -8,7 +8,7 @@ import Markdown from "../components/Markdown";
 import Workbench from "../components/Workbench";
 import TaskCard from "../components/TaskCard";
 import type { Challenge, Step } from "../content/types";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 import { challengesNow, loadChallenges } from "../content/challenges";
 import { visualsForStep } from "../content/visuals";
 import ShareButton from "../components/ShareButton";
@@ -54,7 +54,7 @@ export default function StepPage() {
   const [justPassed, setJustPassed] = useState<string | null>(null);
   const [nextChallenge, setNextChallenge] = useState<number | null>(null);
   const [finishedModule, setFinishedModule] = useState(false);
-  useTitle(m && step ? `${step.title} · ${m.title}` : "Step not found");
+  useTitle(m && step ? titles.step(m, step) : "Step not found");
   useEffect(() => {
     setJustPassed(null);
     setNextChallenge(null);
@@ -131,7 +131,7 @@ export default function StepPage() {
   return (
     <div className="step-page" key={step.id}>
       <div className="crumbs">
-        <Link to="/learn">Learn</Link> <ChevronRight className="icon" aria-hidden="true" /> <span>{m.phase}</span> <ChevronRight className="icon" aria-hidden="true" /> <span>{m.title}</span>
+        <Link to="/learn">Learn</Link> <ChevronRight className="icon" aria-hidden="true" /> <span>{m.phase}</span> <ChevronRight className="icon" aria-hidden="true" /> <Link to={`/learn/${m.id}`}>{m.title}</Link>
       </div>
       <div className="step-grid">
         <aside className="step-text">

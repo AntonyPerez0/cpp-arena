@@ -1,8 +1,8 @@
 import { Link } from "../lib/router";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 export default function NotFound() {
-  useTitle("Page not found");
+  useTitle(titles.notFound());
   return (
     <div className="page-head">
       <h1>Page not found</h1>

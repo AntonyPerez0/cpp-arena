@@ -4,7 +4,7 @@ import { Link } from "../lib/router";
 import { firstStepPath, moduleById, modules, placement } from "../content";
 import { update, useStore } from "../state/store";
 import { Rep } from "../deathmatch/Reps";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 type Answer = { ok: boolean; given: string };
 
@@ -17,7 +17,7 @@ function placementResult(answers: Answer[]) {
 }
 
 export default function Placement() {
-  useTitle("Placement quiz: where should you start?");
+  useTitle(titles.placement());
   const placed = useStore((s) => s.placed);
   const [phase, setPhase] = useState<"intro" | "quiz" | "done">("intro");
   const [answers, setAnswers] = useState<Answer[]>([]);

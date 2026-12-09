@@ -25,6 +25,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The whole history: sitemap.xml's <lastmod> and the articles' dates come from when
+          # each page's content last changed in git (scripts/content-dates.mjs).
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:

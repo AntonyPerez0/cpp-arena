@@ -4,10 +4,10 @@ import { Link } from "../lib/router";
 import { phases, drillsByTopic, stepPath } from "../content";
 import { useStore } from "../state/store";
 import { moduleProgress, nextStep } from "../state/derived";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 export default function Learn() {
-  useTitle("All C and C++ lessons");
+  useTitle(titles.learn());
   const s = useStore((x) => x);
   const next = nextStep(s);
   const [open, setOpen] = useState<string | null>(next?.module.id ?? null);
@@ -51,7 +51,9 @@ export default function Learn() {
                   </button>
                   {isOpen && (
                     <div className="module-body" id={`module-${m.id}`}>
-                      <p className="muted">{m.summary}</p>
+                      <p className="muted">
+                        {m.summary} <Link to={`/learn/${m.id}`}>Module overview</Link>
+                      </p>
                       <ol className="steplist">
                         {m.steps.map((st, i) => {
                           const sp = s.steps[st.id];

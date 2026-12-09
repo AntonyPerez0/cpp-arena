@@ -2,10 +2,10 @@ import { Link } from "../lib/router";
 import { InlineMd } from "../components/Markdown";
 import { projects, moduleById } from "../content";
 import { useStore } from "../state/store";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 export default function Projects() {
-  useTitle("Projects");
+  useTitle(titles.projects());
   const s = useStore((x) => x);
   const levels = ["Beginner", "Intermediate", "Advanced"];
   return (

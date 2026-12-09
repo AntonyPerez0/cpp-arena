@@ -18,6 +18,7 @@ const visualizePage = () => import("./pages/Visualize");
 const routes = [
   { path: "/", page: lazyPage(() => import("./pages/Home")) },
   { path: "/learn", page: lazyPage(() => import("./pages/Learn")) },
+  { path: "/learn/:moduleId", page: lazyPage(() => import("./pages/ModulePage")) },
   { path: "/learn/:moduleId/:stepKey", page: lazyPage(() => import("./pages/StepPage"), (p) => needModule(p.moduleId ?? "")) },
   { path: "/deathmatch", page: lazyPage(() => import("./pages/Deathmatch"), () => need("drills")) },
   { path: "/projects", page: lazyPage(() => import("./pages/Projects"), () => need("projects")) },

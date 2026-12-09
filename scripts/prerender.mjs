@@ -9,7 +9,10 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { marked } from "marked";
 import { loadContent } from "./load-content.mjs";
+import YAML from "yaml";
 import { withSlash } from "../src/lib/trailing-slash.js";
+import { fullTitle, titles, SITE_NAME } from "../src/lib/page-titles.js";
+import { contentDates, day, isoTime } from "./content-dates.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const DIST = path.join(ROOT, "dist");
@@ -18,12 +21,11 @@ const DIST = path.join(ROOT, "dist");
 const siteUrl = new URL(process.env.SITE_URL ?? "https://cpparena.com");
 const SITE = `${siteUrl.protocol}//${siteUrl.host.toLowerCase()}${siteUrl.pathname}`.replace(/\/$/, "");
 const BASE = process.env.BASE_PATH ?? "/";
-const NAME = "C/C++ Arena";
+const NAME = SITE_NAME;
 // The logo, as in src/components/Brand.tsx, so the page looks the same before the app starts.
 const BRAND_MARK = `<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5C6BC0"/><stop offset="0.55" stop-color="#3F75B8"/><stop offset="1" stop-color="#00599C"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#bm)"/><rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="none" stroke="#fff" stroke-opacity="0.25"/><path d="M17.6 10.1a7.2 7.2 0 1 0 0 11.8" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><path d="M23.4 12.6v6.8M20 16h6.8" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`;
 const content = loadContent();
 const template = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
-const today = new Date().toISOString().slice(0, 10);
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 /** A site page's address, ending in a slash like its canonical link (/learn/, not /learn, which redirects). */
@@ -72,9 +74,66 @@ const breadcrumbs = (...trail) => ({
   "@type": "BreadcrumbList",
   itemListElement: [["Home", "/"], ...trail].map(([name, route], i) => ({ "@type": "ListItem", position: i + 1, name, item: pageUrl(route) })),
 });
-function page(route, { title, description, body, index = true, type = "website", jsonld = null }) {
-  pages.push({ route, title, description, body, index, type, jsonld });
+function page(route, { title, description, body, index = true, type = "website", jsonld = null, modified = 0 }) {
+  pages.push({ route, title, description, body, index, type, jsonld, modified });
 }
+
+// ---------------------------------------------------------------- dates
+// When each page's content last changed (and, for articles, first appeared), from git
+// history (scripts/content-dates.mjs): sitemap.xml's <lastmod> and the structured data's dates.
+const dates = contentDates(ROOT);
+const yamlFiles = (dir) =>
+  fs
+    .readdirSync(path.join(ROOT, dir))
+    .filter((f) => f.endsWith(".yaml"))
+    .sort()
+    .map((f) => `${dir}/${f}`);
+const yamlId = (file) => YAML.parse(fs.readFileSync(path.join(ROOT, file), "utf8"))?.id;
+/** Lesson modules: module id -> { file, modified, steps: step id -> modified }. */
+const lessonDates = new Map();
+for (const file of yamlFiles("content/lessons")) {
+  const steps = new Map(dates.listItems(file, "steps").map((it) => [it.data.id, it.modified]));
+  lessonDates.set(yamlId(file), { file, modified: dates.changed(file), steps });
+}
+/** Topics: slug -> { modified, published }. */
+const topicDates = new Map();
+for (const file of yamlFiles("content/topics"))
+  for (const it of dates.listItems(file, "topics")) {
+    const published = dates.added("content/topics", `^[ -]*slug: ${it.data.slug}$`);
+    topicDates.set(it.data.slug, { modified: Math.max(it.modified, published), published });
+  }
+const fileDates = (dir) => new Map(yamlFiles(dir).map((file) => [yamlId(file), dates.changed(file)]));
+const projectDates = fileDates("content/projects");
+const visualDates = fileDates("content/visuals");
+const proItems = new Map(dates.listItems("content/pro.yaml", "projects").map((it) => [it.data.dir, it.modified]));
+const proDate = (p) => Math.max(proItems.get(p.dir) ?? 0, dates.changed(`pro-track/starter/projects/${p.dir}/README.md`));
+
+// ---------------------------------------------------------------- structured data
+const website = { "@type": "WebSite", name: NAME, url: SITE + "/" };
+const organization = { "@type": "Organization", name: NAME, url: SITE + "/", logo: { "@type": "ImageObject", url: `${SITE}/icon-512.png`, width: 512, height: 512 } };
+/** The site's social image (public/og-image.png), the og:image of every page. */
+const ogImage = `${SITE}/og-image.png`;
+/** dateModified/datePublished, only where git history knows them. */
+const datesLd = (modified, published = 0) => ({
+  ...(published ? { datePublished: isoTime(published) } : {}),
+  ...(modified ? { dateModified: isoTime(modified) } : {}),
+});
+/** A hub page that lists other pages: CollectionPage whose main entity is the ItemList of [name, route]. */
+const collectionLd = (route, name, description, items, modified = 0) => ({
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  name,
+  description,
+  url: pageUrl(route),
+  inLanguage: "en",
+  isPartOf: website,
+  ...datesLd(modified),
+  mainEntity: {
+    "@type": "ItemList",
+    numberOfItems: items.length,
+    itemListElement: items.map(([n, r], i) => ({ "@type": "ListItem", position: i + 1, name: n, url: pageUrl(r) })),
+  },
+});
 
 // ---------------------------------------------------------------- pages
 const courseLd = {
@@ -91,11 +150,27 @@ const courseLd = {
   hasCourseInstance: { "@type": "CourseInstance", courseMode: "online", courseWorkload: "PT120H" },
   offers: { "@type": "Offer", price: 0, priceCurrency: "USD", category: "Free" },
 };
+const modById = new Map(content.modules.map((m) => [m.id, m]));
+const courseRef = { "@type": "Course", name: courseLd.name, url: SITE + "/" };
+const langName = (lang) => (lang === "c" ? "C" : "C++");
+const drillTypes = { predict: "Predict the output", fill: "Fill the blank", bug: "Spot the bug", compiles: "Will it compile?", choice: "Pick one", boss: "Boss rep" };
+const drillsByModule = new Map();
+for (const d of content.drills) drillsByModule.set(d.topic, (drillsByModule.get(d.topic) ?? 0) + 1);
+const interviewCount = drillsByModule.get("interview") ?? 0;
 
+const phases = [];
+for (const m of content.modules) {
+  let ph = phases.find((p) => p.name === m.phase);
+  if (!ph) phases.push((ph = { name: m.phase, modules: [] }));
+  ph.modules.push(m);
+}
+
+// The home page: the app's own copy (src/pages/Home.tsx) for its sections that don't depend on the learner's progress.
 page("/", {
-  title: `${NAME}: learn C and C++ with a real compiler in your browser`,
+  title: fullTitle(null),
   description: `Free interactive C and C++ course: ${stepCount} exercises compiled by real Clang in your browser, from printf to C++20, data structures, projects and a professional track.`,
-  jsonld: [courseLd, { "@context": "https://schema.org", "@type": "WebSite", name: NAME, url: SITE + "/" }],
+  jsonld: [courseLd, { "@context": "https://schema.org", ...website }],
+  modified: dates.changed("src/pages/Home.tsx", "content"),
   body: `<h1>Learn C and C++ by writing real code</h1>
 <p>Every exercise you write is compiled by a real Clang compiler running inside your browser. Work through ${moduleCount} modules from <code>printf</code> to C++20, drill the fundamentals in endless Deathmatch reps, ship projects milestone by milestone, and finish with a professional track on a real machine.</p>
 <ul>
@@ -107,18 +182,41 @@ page("/", {
 <li><a href="${link("/visualize")}">Watch code run: memory visualizations</a></li>
 <li><a href="${link("/daily")}">Daily challenge</a></li>
 <li><a href="${link("/placement")}">Placement quiz</a></li>
-</ul>`,
+</ul>
+<h2>Read a little, write a lot, get real feedback</h2>
+<p>Each lesson is one idea and one exercise. You learn by typing code that has to compile and pass tests, not by watching.</p>
+<ol>
+<li><strong>Learn one idea.</strong> A short explanation with a worked example you can run. Early steps are fill-in-the-blank, later ones have you write most of the code.</li>
+<li><strong>Write the code.</strong> A real editor with syntax highlighting, hints you reveal one at a time, and a symbol bar for typing code on a phone.</li>
+<li><strong>Compile and check it.</strong> Clang compiles your program and tests check its output. Compiler errors come with an explanation in plain English.</li>
+</ol>
+<h2>A path, not a pile of tutorials</h2>
+<p>${stepCount} lessons in ${phases.length} stages, in the order that makes each idea easy. Drills unlock as you finish the lessons that teach them.</p>
+<ol>${phases.map((ph) => `<li>${esc(ph.name)}: ${ph.modules.length} ${ph.modules.length === 1 ? "module" : "modules"}, ${ph.modules.reduce((a, m) => a + m.steps.length, 0)} lessons</li>`).join("")}</ol>
+<h2>Frequently asked questions</h2>
+<h3>Is it really free?</h3>
+<p>Yes. Every lesson, drill and project, and the whole Pro Track, is free. The site is open source, and the code is on GitHub.</p>
+<h3>Do I need to install anything?</h3>
+<p>No. The first time you run code, your browser downloads the Clang compiler once and keeps it, so later visits load it from the cache. When your browser reports mobile data, it asks first.</p>
+<h3>Do I need an account?</h3>
+<p>No. Your progress is saved in your browser. To move it to another device, use a transfer link or a private GitHub Gist from your profile.</p>
+<h3>Which compiler and language versions does it use?</h3>
+<p>Clang 20 compiled to WebAssembly. C code is compiled as C17 and C++ as C++20, with warnings on (<code>-Wall -Wextra</code>), and C++ exceptions work.</p>
+<h3>Can I learn on my phone, or without a connection?</h3>
+<p>Yes. Every page fits a phone screen, and a symbol bar puts code characters one tap away. After one visit, the site and a downloaded compiler also work offline.</p>
+<h3>I already know some C or C++. Where should I start?</h3>
+<p>Take the <a href="${link("/placement")}">placement quiz</a>: ${(content.placement ?? []).length} quick questions that mark the modules you already know, so you can skip them.</p>`,
 });
 
-const phases = [];
-for (const m of content.modules) {
-  let ph = phases.find((p) => p.name === m.phase);
-  if (!ph) phases.push((ph = { name: m.phase, modules: [] }));
-  ph.modules.push(m);
-}
+const learnModified = dates.changed("src/pages/Learn.tsx", "content/lessons");
 page("/learn", {
-  title: `All C and C++ lessons (${moduleCount} modules) | ${NAME}`,
+  title: fullTitle(titles.learn()),
   description: `The full curriculum: ${moduleCount} modules and ${stepCount} interactive steps covering C, C++, the standard library, modern C++, data structures and algorithms.`,
+  modified: learnModified,
+  jsonld: [
+    collectionLd("/learn", "All C and C++ lessons", `${moduleCount} modules and ${stepCount} interactive steps, from printf to C++20.`, content.modules.map((m) => [m.title, `/learn/${m.id}`]), learnModified),
+    breadcrumbs(["Learn", "/learn"]),
+  ],
   // The intro paragraph is the app's (src/pages/Learn.tsx), with its classes: it's the page's largest
   // text, so with it here the app's render doesn't paint a larger element (a later LCP).
   body:
@@ -127,20 +225,50 @@ page("/learn", {
       .map(
         (ph) =>
           `<h2>${esc(ph.name)}</h2><ul>` +
-          ph.modules.map((m) => `<li><a href="${link(stepPath(m, m.steps[0]))}">${esc(m.title)}</a>: ${esc(m.summary)}</li>`).join("") +
+          ph.modules
+            .map((m) => `<li><a href="${link(`/learn/${m.id}`)}">${esc(m.title)}</a>: ${esc(m.summary)} <a href="${link(stepPath(m, m.steps[0]))}">Start: ${esc(m.steps[0].title)}</a></li>`)
+            .join("") +
           `</ul>`,
       )
       .join(""),
+});
+
+// Each module's page, /learn/<module>/: its summary and steps (src/pages/ModulePage.tsx).
+content.modules.forEach((m, mi) => {
+  const lang = langName(m.lang);
+  const route = `/learn/${m.id}`;
+  const modified = lessonDates.get(m.id)?.modified ?? 0;
+  const prev = content.modules[mi - 1];
+  const after = content.modules[mi + 1];
+  page(route, {
+    title: fullTitle(titles.module(m)),
+    description: summary(`${m.summary} ${m.steps.length} interactive ${lang} lessons, each checked by a real compiler in your browser.`),
+    modified,
+    jsonld: [
+      collectionLd(route, `${m.title} (${lang})`, m.summary, m.steps.map((s) => [s.title, stepPath(m, s)]), modified),
+      breadcrumbs(["Learn", "/learn"], [m.title, route]),
+    ],
+    body: `<nav aria-label="Breadcrumb"><a href="${link("/learn")}">Learn</a> › ${esc(m.phase)}</nav>
+<h1>${esc(m.title)}</h1>
+<p>${lang} · ${esc(m.summary)}</p>
+<p>${m.steps.length} steps · ${drillsByModule.get(m.id) ?? 0} Deathmatch drills</p>
+<p><a href="${link(stepPath(m, m.steps[0]))}">Start the module: ${esc(m.steps[0].title)}</a></p>
+<h2>Steps</h2>
+<ol>${m.steps.map((s) => `<li><a href="${link(stepPath(m, s))}">${esc(s.title)}</a>: ${esc(summary(s.text, 140))}</li>`).join("")}</ol>
+<p>${prev ? `<a href="${link(`/learn/${prev.id}`)}">Previous module: ${esc(prev.title)}</a>` : ""} ${after ? `<a href="${link(`/learn/${after.id}`)}">Next module: ${esc(after.title)}</a>` : ""}</p>`,
+  });
 });
 
 for (const m of content.modules) {
   m.steps.forEach((s, i) => {
     const prev = i > 0 ? `<a href="${link(stepPath(m, m.steps[i - 1]))}">Previous: ${esc(m.steps[i - 1].title)}</a>` : "";
     const next = i + 1 < m.steps.length ? `<a href="${link(stepPath(m, m.steps[i + 1]))}">Next: ${esc(m.steps[i + 1].title)}</a>` : "";
+    const modified = lessonDates.get(m.id)?.steps.get(s.id) ?? 0;
     page(stepPath(m, s), {
-      title: `${s.title} · ${m.title} (${m.lang === "c" ? "C" : "C++"}) | ${NAME}`,
+      title: fullTitle(titles.step(m, s)),
       description: summary(s.text),
       type: "article",
+      modified,
       jsonld: [
         {
           "@context": "https://schema.org",
@@ -151,13 +279,14 @@ for (const m of content.modules) {
           interactivityType: "active",
           isAccessibleForFree: true,
           inLanguage: "en",
-          programmingLanguage: m.lang === "c" ? "C" : "C++",
-          isPartOf: { "@type": "Course", name: courseLd.name, url: SITE + "/" },
+          programmingLanguage: langName(m.lang),
+          ...datesLd(modified),
+          isPartOf: courseRef,
           url: `${SITE}${stepPath(m, s)}/`,
         },
-        breadcrumbs(["Learn", "/learn"], [s.title, stepPath(m, s)]),
+        breadcrumbs(["Learn", "/learn"], [m.title, `/learn/${m.id}`], [s.title, stepPath(m, s)]),
       ],
-      body: `<nav aria-label="Breadcrumb"><a href="${link("/learn")}">Learn</a> › ${esc(m.phase)} › ${esc(m.title)}</nav>
+      body: `<nav aria-label="Breadcrumb"><a href="${link("/learn")}">Learn</a> › ${esc(m.phase)} › <a href="${link(`/learn/${m.id}`)}">${esc(m.title)}</a></nav>
 <p>Step ${i + 1} of ${m.steps.length}</p>
 <h1>${esc(s.title)}</h1>
 ${mdAt(s.text, 2)}
@@ -169,36 +298,78 @@ ${(s.more ?? []).map((c, k) => `<h3>Challenge ${k + 2}</h3>\n${mdAt(c.task, 4)}`
   });
 }
 
+// The Deathmatch lobby's text (src/pages/Deathmatch.tsx), the modes and the drills by topic.
+const dmModified = dates.changed("src/pages/Deathmatch.tsx", "content/drills");
+const drillModules = content.modules.filter((m) => drillsByModule.has(m.id));
 page("/deathmatch", {
-  title: `Deathmatch: endless C and C++ drills | ${NAME}`,
+  title: fullTitle(titles.deathmatch()),
   description: `${content.drills.length} quick drills: predict the output, fill the token, spot the bug, will it compile. One life, ranked from Silver I to The Global Elite.`,
-  body: `<h1>Deathmatch</h1><p>Endless reps from everything you've unlocked: predict the output, fill the token, spot the bug, will it compile. Every 8th rep is a boss rep you compile for real.</p>`,
+  modified: dmModified,
+  jsonld: [
+    { "@context": "https://schema.org", "@type": "WebPage", name: "Deathmatch: endless C and C++ drills", url: pageUrl("/deathmatch"), inLanguage: "en", isPartOf: website, ...datesLd(dmModified) },
+    breadcrumbs(["Deathmatch", "/deathmatch"]),
+  ],
+  body: `<h1>Deathmatch</h1><p>Endless reps from everything you've unlocked. Quick reps check instantly; every 8th rep is a boss rep you compile for real. Items you miss show up more often until you own them.</p>
+<h2>Modes</h2>
+<ul>
+<li><strong>Deathmatch:</strong> 1 life. One miss ends the run. Counts toward your rank.</li>
+<li><strong>Casual:</strong> 3 lives. A miss resets your streak and shows the explanation.</li>
+<li><strong>Warm-up:</strong> Spaced review: only drills that are due, weakest first. 3 lives.</li>
+<li><strong>Interview prep:</strong> ${interviewCount} classic C and C++ interview questions. 3 lives. Open to everyone.</li>
+</ul>
+<h2>Kinds of rep</h2>
+<ul>${Object.entries(drillTypes)
+    .map(([type, label]) => [label, content.drills.filter((d) => d.type === type).length])
+    .filter(([, n]) => n > 0)
+    .map(([label, n]) => `<li>${label}: ${n} drills</li>`)
+    .join("")}</ul>
+<h2>Maps (topics)</h2>
+<p>Each lesson module's drills unlock as you finish the steps that teach them.</p>
+<ul>${drillModules.map((m) => `<li><a href="${link(`/learn/${m.id}`)}">${esc(m.title)}</a> (${langName(m.lang)}): ${drillsByModule.get(m.id)} drills</li>`).join("")}</ul>`,
 });
 
+const projectsModified = dates.changed("src/pages/Projects.tsx", "content/projects");
 page("/projects", {
-  title: `C and C++ projects for beginners to advanced | ${NAME}`,
+  title: fullTitle(titles.projects()),
   description: `${content.projects.length} projects built milestone by milestone: a calculator, a text adventure, a memory allocator, your own vector<T>, an expression interpreter and more.`,
+  modified: projectsModified,
+  jsonld: [
+    collectionLd("/projects", "C and C++ projects", `${content.projects.length} projects built milestone by milestone.`, content.projects.map((p) => [p.title, `/projects/${p.id}`]), projectsModified),
+    breadcrumbs(["Projects", "/projects"]),
+  ],
   body: `<h1>Projects</h1><ul>` + content.projects.map((p) => `<li><a href="${link(`/projects/${p.id}`)}">${esc(p.title)}</a>: ${esc(p.summary)}</li>`).join("") + `</ul>`,
 });
 for (const p of content.projects) {
+  const after = p.after ? modById.get(p.after) : null;
   page(`/projects/${p.id}`, {
-    title: `${p.title}: a ${p.lang === "c" ? "C" : "C++"} project | ${NAME}`,
+    title: fullTitle(titles.project(p)),
     description: summary(p.summary),
+    modified: projectDates.get(p.id) ?? 0,
     jsonld: breadcrumbs(["Projects", "/projects"], [p.title, `/projects/${p.id}`]),
-    body: `<h1>${esc(p.title)}</h1><p>${esc(p.summary)}</p><h2>Milestones</h2><ol>${p.milestones.map((ms) => `<li>${esc(ms.title)}</li>`).join("")}</ol>`,
+    body: `<h1>${esc(p.title)}</h1><p>${esc(p.summary)}</p>
+<p>${esc(p.level)} · ${langName(p.lang)} · ${p.milestones.length} milestones${after ? ` · after <a href="${link(`/learn/${after.id}`)}">${esc(after.title)}</a>` : ""}</p>
+<h2>Milestones</h2>
+<ol>${p.milestones.map((ms) => `<li><h3>${esc(ms.title)}</h3>\n${mdAt(ms.text, 4)}</li>`).join("")}</ol>`,
   });
 }
 
+const proModified = dates.changed("src/pages/Pro.tsx", "content/pro.yaml", "pro-track/starter/projects/*/README.md");
 page("/pro", {
-  title: `Pro Track: professional C and C++ projects | ${NAME}`,
+  title: fullTitle(titles.pro()),
   description: `${content.pro.length} projects on a real machine with CMake, Git, gdb, sanitizers, GoogleTest, clang-tidy, profiling, threads and sockets, graded by GitHub Actions.`,
+  modified: proModified,
+  jsonld: [
+    collectionLd("/pro", "Pro Track: professional C and C++ projects", `${content.pro.length} projects on a real machine, graded by GitHub Actions.`, content.pro.map((p) => [p.title, `/pro/${p.id}`]), proModified),
+    breadcrumbs(["Pro Track", "/pro"]),
+  ],
   body: `<h1>Pro Track</h1><ul>` + content.pro.map((p) => `<li><a href="${link(`/pro/${p.id}`)}">${esc(p.title)}</a>: ${esc(p.summary)}</li>`).join("") + `</ul>`,
 });
 for (const p of content.pro) {
   page(`/pro/${p.id}`, {
-    title: `${p.title} | Pro Track | ${NAME}`,
+    title: fullTitle(titles.proProject(p)),
     description: summary(p.summary),
     type: "article",
+    modified: proDate(p),
     jsonld: breadcrumbs(["Pro Track", "/pro"], [p.title, `/pro/${p.id}`]),
     body: `<h1>${esc(p.title)}</h1>${md(p.readme.replace(/^# .*\n+/, ""))}`,
   });
@@ -206,21 +377,28 @@ for (const p of content.pro) {
 
 // ---------------------------------------------------------------- topics, visualizations, quizzes
 const topics = content.topics ?? [];
-const modById = new Map(content.modules.map((m) => [m.id, m]));
 const visuals = fs.existsSync(path.join(ROOT, "src/generated/visuals.json")) ? JSON.parse(fs.readFileSync(path.join(ROOT, "src/generated/visuals.json"), "utf8")) : [];
 const visById = new Map(visuals.map((v) => [v.id, v]));
+const topicsModified = dates.changed("src/pages/Topics.tsx", "content/topics");
 page("/topics", {
-  title: `C and C++ topics explained (${topics.length} guides) | ${NAME}`,
+  title: fullTitle(titles.topics(topics.length)),
   description: "Short, tested explanations of C and C++: pointers, memory, structs, classes, RAII, smart pointers, move semantics, the STL, Big-O and more.",
+  modified: topicsModified,
+  jsonld: [
+    collectionLd("/topics", "C and C++ topics explained", "Short, tested explanations of C and C++.", topics.map((t) => [t.title, `/topics/${t.slug}`]), topicsModified),
+    breadcrumbs(["Topics", "/topics"]),
+  ],
   body: `<h1>C and C++ topics</h1><ul>` + topics.map((t) => `<li><a href="${link(`/topics/${t.slug}`)}">${esc(t.title)}</a>: ${esc(t.description)}</li>`).join("") + `</ul>`,
 });
 for (const t of topics) {
-  const lang = t.lang === "c" ? "C" : "C++";
+  const lang = langName(t.lang);
   const vis = t.visual ? visById.get(t.visual) : null;
+  const { modified = 0, published = 0 } = topicDates.get(t.slug) ?? {};
   page(`/topics/${t.slug}`, {
-    title: `${t.title} | ${NAME}`,
+    title: fullTitle(titles.topic(t)),
     description: t.description,
     type: "article",
+    modified,
     jsonld: [
       {
         "@context": "https://schema.org",
@@ -232,7 +410,12 @@ for (const t of topics) {
         inLanguage: "en",
         isAccessibleForFree: true,
         url: `${SITE}/topics/${t.slug}/`,
-        isPartOf: { "@type": "Course", name: courseLd.name, url: SITE + "/" },
+        mainEntityOfPage: `${SITE}/topics/${t.slug}/`,
+        image: ogImage,
+        author: organization,
+        publisher: organization,
+        ...datesLd(modified, published),
+        isPartOf: courseRef,
       },
       breadcrumbs(["Topics", "/topics"], [t.title, `/topics/${t.slug}`]),
     ],
@@ -249,17 +432,24 @@ ${vis ? `<p><a href="${link(`/visualize/${vis.id}`)}">Watch it run: ${esc(vis.ti
   });
 }
 
+const visualizeModified = dates.changed("src/pages/Visualize.tsx", "content/visuals");
 page("/visualize", {
-  title: `Watch C and C++ code run: memory visualizations | ${NAME}`,
+  title: fullTitle(titles.visualize()),
   description: `${visuals.length} step-by-step visualizations of real programs: the stack, the heap and every pointer drawn as an arrow, recorded with a debugger.`,
+  modified: visualizeModified,
+  jsonld: [
+    collectionLd("/visualize", "C and C++ memory visualizations", `${visuals.length} step-by-step visualizations of real programs.`, visuals.map((v) => [v.title, `/visualize/${v.id}`]), visualizeModified),
+    breadcrumbs(["Watch code run", "/visualize"]),
+  ],
   body: `<h1>Watch code run</h1><p>Step through real programs one line at a time and see the stack, the heap and every pointer.</p><ul>` + visuals.map((v) => `<li><a href="${link(`/visualize/${v.id}`)}">${esc(v.title)}</a>: ${esc(v.summary)}</li>`).join("") + `</ul>`,
 });
 for (const v of visuals) {
   const m = modById.get(v.module);
   page(`/visualize/${v.id}`, {
-    title: `${v.title}: step-by-step ${v.lang === "c" ? "C" : "C++"} visualization | ${NAME}`,
+    title: fullTitle(titles.visual(v)),
     description: summary(v.summary + " " + v.text),
     type: "article",
+    modified: visualDates.get(v.id) ?? 0,
     jsonld: breadcrumbs(["Watch code run", "/visualize"], [v.title, `/visualize/${v.id}`]),
     body: `<nav aria-label="Breadcrumb"><a href="${link("/visualize")}">Watch code run</a> › ${esc(m?.title ?? "")}</nav>
 <h1>${esc(v.title)}</h1>
@@ -270,19 +460,102 @@ ${m ? `<p>From the lesson: <a href="${link(stepPath(m, m.steps.find((s) => s.id 
   });
 }
 
+// The daily challenge is picked in the browser by the learner's date (src/pages/Daily.tsx), so the
+// page's HTML describes it and what it draws from rather than showing one day's problem.
+const dailyPool = content.drills.filter((d) => d.type !== "boss");
+const dailyModified = dates.changed("src/pages/Daily.tsx", "content/drills");
 page("/daily", {
-  title: `Daily C and C++ challenge | ${NAME}`,
+  title: fullTitle(titles.daily()),
   description: "One quick C or C++ problem a day, the same for everyone. Keep your streak going.",
-  body: `<h1>Daily challenge</h1><p>One quick C or C++ problem a day, the same for everyone. Answer it to keep your streak going.</p>`,
+  modified: dailyModified,
+  jsonld: [
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      name: "Daily C and C++ challenge",
+      description: "One quick C or C++ problem a day, the same for everyone.",
+      url: pageUrl("/daily"),
+      inLanguage: "en",
+      isPartOf: website,
+      ...datesLd(dailyModified),
+    },
+    breadcrumbs(["Daily challenge", "/daily"]),
+  ],
+  body: `<h1>Daily challenge</h1><p>One problem a day, the same for everyone. Answer it to keep your streak going. A new one appears at midnight.</p>
+<h2>How it works</h2>
+<ul>
+<li>Each day's problem is one of the ${dailyPool.length} Deathmatch drills, picked by the date, so everyone gets the same one.</li>
+<li>Your streak counts the days in a row you've answered, and the last 14 days show which ones you solved. A wrong answer still keeps the streak.</li>
+<li>After you answer, the explanation shows why, and you can keep going in <a href="${link("/deathmatch")}">Deathmatch</a>.</li>
+<li>Your results stay in your browser. No account needed.</li>
+</ul>
+<h2>Kinds of problem</h2>
+<ul>${Object.entries(drillTypes)
+    .filter(([type]) => dailyPool.some((d) => d.type === type))
+    .map(([, label]) => `<li>${label}</li>`)
+    .join("")}</ul>
+<h2>Topics</h2>
+<p>Problems come from every lesson module${interviewCount ? ", plus classic interview questions" : ""}:</p>
+<ul>${drillModules.map((m) => `<li><a href="${link(`/learn/${m.id}`)}">${esc(m.title)}</a> (${langName(m.lang)})</li>`).join("")}</ul>`,
 });
+
+// The placement quiz's intro (src/pages/Placement.tsx) and the modules its questions check, in order.
+const placement = content.placement ?? [];
+const placementModified = dates.changed("src/pages/Placement.tsx", "content/placement.yaml");
 page("/placement", {
-  title: `C and C++ placement quiz: where should you start? | ${NAME}`,
-  description: `${(content.placement ?? []).length} quick questions from printf to smart pointers that show which lessons you can skip.`,
-  body: `<h1>Placement quiz</h1><p>Already know some C or C++? Answer ${(content.placement ?? []).length} quick questions to find your starting point and skip what you know.</p>`,
+  title: fullTitle(titles.placement()),
+  description: `${placement.length} quick questions from printf to smart pointers that show which lessons you can skip.`,
+  modified: placementModified,
+  jsonld: [
+    {
+      "@context": "https://schema.org",
+      "@type": "Quiz",
+      name: "C and C++ placement quiz",
+      description: `${placement.length} quick questions from printf to smart pointers that show which lessons you can skip.`,
+      url: pageUrl("/placement"),
+      inLanguage: "en",
+      isAccessibleForFree: true,
+      educationalLevel: "Beginner to advanced",
+      about: [...new Set(placement.map((q) => modById.get(q.module)?.title).filter(Boolean))].map((name) => ({ "@type": "Thing", name })),
+      isPartOf: courseRef,
+      ...datesLd(placementModified),
+    },
+    breadcrumbs(["Placement quiz", "/placement"]),
+  ],
+  body: `<h1>Placement quiz</h1><p>Already know some C or C++? Answer ${placement.length} quick questions, from printing and loops up to smart pointers and algorithms. The first one you miss shows where to start, and you can skip the modules before it.</p>
+<p>Take your time and don't guess: a wrong guess only means starting a bit earlier, while a lucky guess could skip something you need. There's no penalty either way, and you can take it again.</p>
+<h2>What it checks</h2>
+<p>One question per milestone in the curriculum, in order:</p>
+<ol>${placement
+    .map((q) => modById.get(q.module))
+    .filter(Boolean)
+    .map((m) => `<li><a href="${link(`/learn/${m.id}`)}">${esc(m.title)}</a> (${langName(m.lang)})</li>`)
+    .join("")}</ol>
+<p>New to C? <a href="${link(firstStepPath("c-hello"))}">Start from lesson 1</a>.</p>`,
 });
+
+const playgroundModified = dates.changed("src/pages/Playground.tsx");
 page("/playground", {
-  title: `Online C and C++ compiler: run code in your browser | ${NAME}`,
+  title: fullTitle(titles.playground()),
   description: "Write, compile and run C and C++ programs in your browser with a real Clang compiler. Free, no sign-up, with input, compiler errors in plain English and share links.",
+  modified: playgroundModified,
+  jsonld: [
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      name: "C/C++ Arena Playground",
+      description: "Write, compile and run C and C++ programs in your browser with a real Clang compiler.",
+      url: pageUrl("/playground"),
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "Any",
+      browserRequirements: "Requires WebAssembly",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+      provider: organization,
+      ...datesLd(playgroundModified),
+    },
+    breadcrumbs(["Playground", "/playground"]),
+  ],
   body: `<h1>Playground</h1>
 <p>Write any C or C++ program and run it here. It's compiled by a real Clang compiler that runs inside your browser, so nothing is uploaded and it keeps working offline once loaded.</p>
 <ul>
@@ -292,15 +565,35 @@ page("/playground", {
 </ul>
 <p>New to C or C++? <a href="${link("/learn")}">Start the course</a>.</p>`,
 });
+
+const nextModified = dates.changed("content/next.yaml", "src/pages/Next.tsx");
 page("/next", {
-  title: `${content.next.title} | ${NAME}`,
+  title: fullTitle(titles.next(content.next)),
   description: content.next.description,
   type: "article",
+  modified: nextModified,
+  jsonld: [
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: content.next.title,
+      description: content.next.description,
+      url: pageUrl("/next"),
+      mainEntityOfPage: pageUrl("/next"),
+      inLanguage: "en",
+      image: ogImage,
+      author: organization,
+      publisher: organization,
+      ...datesLd(nextModified, dates.added("content/next.yaml")),
+      isPartOf: courseRef,
+    },
+    breadcrumbs(["Where to go next", "/next"]),
+  ],
   body: `<h1>Where to go next</h1>${mdAt(content.next.body.replace(/\]\(\//g, "](" + BASE), 2)}`,
 });
-page("/certificate", { title: `Certificates | ${NAME}`, description: "Certificates for finishing the C/C++ Arena course and the Pro Track.", index: false, body: `<h1>Certificates</h1>` });
+page("/certificate", { title: fullTitle(titles.certificate()), description: "Certificates for finishing the C/C++ Arena course and the Pro Track.", index: false, body: `<h1>Certificates</h1>` });
 
-page("/profile", { title: `Your progress | ${NAME}`, description: "Your saved progress, ranks and settings.", index: false, body: `<h1>Profile</h1>` });
+page("/profile", { title: fullTitle(titles.profile()), description: "Your saved progress, ranks and settings.", index: false, body: `<h1>Profile</h1>` });
 
 // ---------------------------------------------------------------- render
 function render(p) {
@@ -371,14 +664,14 @@ for (const m of content.modules) {
 // GitHub Pages serves 404.html for unknown paths; the app then shows its "not found" page.
 fs.writeFileSync(
   path.join(DIST, "404.html"),
-  render({ route: "/404", title: `Page not found | ${NAME}`, description: "This page doesn't exist.", index: false, type: "website", body: `<h1>Page not found</h1><p><a href="${BASE}">Go to the home page</a></p>` }),
+  render({ route: "/404", title: fullTitle(titles.notFound()), description: "This page doesn't exist.", index: false, type: "website", body: `<h1>Page not found</h1><p><a href="${BASE}">Go to the home page</a></p>` }),
 );
 
 const indexed = pages.filter((p) => p.index);
 fs.writeFileSync(
   path.join(DIST, "sitemap.xml"),
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
-    indexed.map((p) => `  <url><loc>${p.route === "/" ? SITE + "/" : `${SITE}${p.route}/`}</loc><lastmod>${today}</lastmod></url>`).join("\n") +
+    indexed.map((p) => `  <url><loc>${pageUrl(p.route)}</loc>${p.modified ? `<lastmod>${day(p.modified)}</lastmod>` : ""}</url>`).join("\n") +
     `\n</urlset>\n`,
 );
 // Search engines only read robots.txt at the domain root, so this one only counts when
