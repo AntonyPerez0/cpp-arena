@@ -582,10 +582,10 @@ await test("symbol bar types into the editor and into blanks on a phone", async 
   await ph.getByRole("button", { name: "parentheses" }).tap();
   const v = await ph.locator("input.blank").first().inputValue();
   if (v !== "printf()") throw new Error("blank holds " + v);
-  // Each key's accessible name includes the letters it shows (WCAG 2.5.3, label in name).
+  // Each key's accessible name includes the text it shows, symbols too (WCAG 2.5.3, label in name).
   const keys = await ph.locator("button.symkey").evaluateAll((bs) => bs.map((b) => [b.textContent ?? "", b.getAttribute("aria-label") ?? ""]));
   if (keys.length < 10) throw new Error("only " + keys.length + " symbol keys");
-  for (const [shown, name] of keys) if (/[a-z0-9]/i.test(shown) && !name.toLowerCase().includes(shown.trim().toLowerCase())) throw new Error(`symbol key "${shown}" is named "${name}"`);
+  for (const [shown, name] of keys) if (!name.toLowerCase().includes(shown.trim().toLowerCase())) throw new Error(`symbol key "${shown}" is named "${name}"`);
   await ctx.close();
 });
 

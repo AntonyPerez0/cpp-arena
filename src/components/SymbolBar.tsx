@@ -2,33 +2,34 @@ import { useEffect, useRef, type RefObject } from "react";
 import { editorViewFor } from "./editorViews";
 
 // Keys that are slow to reach on a phone keyboard. `pair` keys put the cursor between the two characters.
-// `name` is the button's accessible name: where the label has letters, the name includes them, so
-// a speech-input user can say what they see ("Tab", "backslash n") (WCAG 2.5.3, label in name).
+// `name` is the button's accessible name. It starts with the key's visible text, then says what
+// it is, so a speech-input user can say what they see and a screen reader still explains the
+// symbol (WCAG 2.5.3, label in name).
 const KEYS: { label: string; text: string; name: string; pair?: boolean; move?: number }[] = [
   { label: "Tab", text: "    ", name: "Tab (indent)" },
-  { label: "{ }", text: "{}", name: "braces", pair: true },
-  { label: "( )", text: "()", name: "parentheses", pair: true },
-  { label: "[ ]", text: "[]", name: "square brackets", pair: true },
-  { label: ";", text: ";", name: "semicolon" },
-  { label: "&", text: "&", name: "ampersand" },
-  { label: "*", text: "*", name: "star" },
-  { label: "->", text: "->", name: "arrow" },
-  { label: "<<", text: "<<", name: "shift left" },
-  { label: ">>", text: ">>", name: "shift right" },
-  { label: '" "', text: '""', name: "double quotes", pair: true },
-  { label: "' '", text: "''", name: "single quotes", pair: true },
-  { label: "#", text: "#", name: "hash" },
-  { label: "<", text: "<", name: "less than" },
-  { label: ">", text: ">", name: "greater than" },
-  { label: "=", text: "=", name: "equals" },
-  { label: "!", text: "!", name: "exclamation mark" },
-  { label: "|", text: "|", name: "bar" },
-  { label: "%", text: "%", name: "percent" },
-  { label: "_", text: "_", name: "underscore" },
-  { label: "::", text: "::", name: "double colon" },
+  { label: "{ }", text: "{}", name: "{ } braces", pair: true },
+  { label: "( )", text: "()", name: "( ) parentheses", pair: true },
+  { label: "[ ]", text: "[]", name: "[ ] square brackets", pair: true },
+  { label: ";", text: ";", name: "; semicolon" },
+  { label: "&", text: "&", name: "& ampersand" },
+  { label: "*", text: "*", name: "* star" },
+  { label: "->", text: "->", name: "-> arrow" },
+  { label: "<<", text: "<<", name: "<< shift left" },
+  { label: ">>", text: ">>", name: ">> shift right" },
+  { label: '" "', text: '""', name: '" " double quotes', pair: true },
+  { label: "' '", text: "''", name: "' ' single quotes", pair: true },
+  { label: "#", text: "#", name: "# hash" },
+  { label: "<", text: "<", name: "< less than" },
+  { label: ">", text: ">", name: "> greater than" },
+  { label: "=", text: "=", name: "= equals" },
+  { label: "!", text: "!", name: "! exclamation mark" },
+  { label: "|", text: "|", name: "| bar" },
+  { label: "%", text: "%", name: "% percent" },
+  { label: "_", text: "_", name: "_ underscore" },
+  { label: "::", text: "::", name: ":: double colon" },
   { label: "\\n", text: "\\n", name: "\\n (newline escape)" },
-  { label: "←", text: "", name: "cursor left", move: -1 },
-  { label: "→", text: "", name: "cursor right", move: 1 },
+  { label: "←", text: "", name: "← cursor left", move: -1 },
+  { label: "→", text: "", name: "→ cursor right", move: 1 },
 ];
 
 type Editable = HTMLInputElement | HTMLTextAreaElement | HTMLElement;
