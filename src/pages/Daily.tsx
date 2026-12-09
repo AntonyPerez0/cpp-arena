@@ -6,7 +6,7 @@ import { update, useStore } from "../state/store";
 import { dailyChallengeStreak, localDay } from "../state/derived";
 import { recordRep, topicTitle } from "../deathmatch/engine";
 import { Rep, Death } from "../deathmatch/Reps";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 // Built on first use: this module can load before the drills have (see src/content/index.ts).
 let pool: Drill[] | null = null;
@@ -20,7 +20,7 @@ export function dailyDrill(day: string): Drill {
 }
 
 export default function Daily() {
-  useTitle("Daily challenge");
+  useTitle(titles.daily());
   const day = localDay();
   const drill = useMemo(() => dailyDrill(day), [day]);
   const daily = useStore((s) => s.daily);

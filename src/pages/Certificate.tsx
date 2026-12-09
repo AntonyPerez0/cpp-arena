@@ -4,7 +4,7 @@ import { allSteps, modules, pro } from "../content";
 import { patchSettings, useStore, type State } from "../state/store";
 import { rankFor } from "../state/derived";
 import ShareButton from "../components/ShareButton";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 type Cert = { kind: "course" | "pro"; name: string; date: string; steps: number; clean: number; rank: string; repo?: string };
 
@@ -74,7 +74,7 @@ function SharedCert({ c }: { c: Cert }) {
 }
 
 export default function Certificate() {
-  useTitle("Certificates");
+  useTitle(titles.certificate());
   const s = useStore((x) => x);
   const [shared, setShared] = useState<Cert | null>(null);
   const [copied, setCopied] = useState("");

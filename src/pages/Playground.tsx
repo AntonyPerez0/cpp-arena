@@ -7,7 +7,7 @@ import MobileDataCard, { CompilerNote, useCompilerAutoload } from "../components
 import { useCompilerStatus } from "../components/CompilerBadge";
 import { runOnly } from "../grader/grade";
 import { packText, unpackText } from "../lib/pack";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 type Lang = "c" | "cpp";
 type Saved = { lang: Lang; c: string; cpp: string; stdin: string };
@@ -56,7 +56,7 @@ function save(s: Saved) {
 type Result = Awaited<ReturnType<typeof runOnly>>;
 
 export default function Playground() {
-  useTitle("Playground: run C and C++ in your browser");
+  useTitle(titles.playground());
   const [state, setState] = useState<Saved>(load);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);

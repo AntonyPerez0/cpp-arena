@@ -5,10 +5,10 @@ import { moduleById, modules, stepPath } from "../content";
 import { visualById, visuals } from "../content/visuals";
 import Visualizer from "../components/Visualizer";
 import Markdown from "../components/Markdown";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 export function VisualIndex() {
-  useTitle("Watch C and C++ code run");
+  useTitle(titles.visualize());
   const groups = modules.map((m) => ({ m, list: visuals.filter((v) => v.module === m.id) })).filter((g) => g.list.length);
   return (
     <div>
@@ -42,7 +42,7 @@ export function VisualIndex() {
 export function VisualPage() {
   const { id = "" } = useParams();
   const v = visualById.get(id);
-  useTitle(v ? `${v.title} (watch it run)` : "Visualization not found");
+  useTitle(v ? titles.visual(v) : "Visualization not found");
   if (!v) {
     return (
       <div className="page-head">

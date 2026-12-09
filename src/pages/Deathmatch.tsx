@@ -9,13 +9,13 @@ import { blip, callout, isDue, lives, pickNext, recordRep, recordRun, BOSS_EVERY
 import { Rep, Death } from "../deathmatch/Reps";
 import { ensureCompiler, mayAutoDownload } from "../compiler/client";
 import ShareButton from "../components/ShareButton";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 type Phase = "lobby" | "playing" | "review" | "dead" | "cleared";
 type Kill = { id: number; topic: string; type: Drill["type"]; ms: number; ok: boolean };
 
 export default function Deathmatch() {
-  useTitle("Deathmatch");
+  useTitle(titles.deathmatch());
   const s = useStore((x) => x);
   const unlocked = unlockedTopics(s);
   const selected = (s.settings.topics ?? unlocked).filter((t) => unlocked.includes(t));

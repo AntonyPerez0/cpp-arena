@@ -10,9 +10,10 @@ import { chromium } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
 import { loadContent } from "./load-content.mjs";
 import { withSlash } from "../src/lib/trailing-slash.js";
+import { fullTitle, titles } from "../src/lib/page-titles.js";
 
 const DIST = path.resolve("dist");
-const PORT = 4789;
+const PORT = Number(process.env.E2E_PORT ?? 4789);
 const BASE_PATH = process.env.BASE_PATH ?? "/";
 const BASE = `http://localhost:${PORT}${BASE_PATH}`;
 const shotsIdx = process.argv.indexOf("--shots");
@@ -928,7 +929,7 @@ await test("keyboard: skip link, focus moves to the new page, editor can be left
   const focused = await ap.evaluate(() => document.activeElement?.tagName + ":" + document.activeElement?.textContent);
   if (!/^H1:Projects/.test(focused)) throw new Error("after navigation focus is on " + focused);
   const title = await ap.title();
-  if (!/^Projects \| C\/C\+\+ Arena/.test(title)) throw new Error("page title is " + title);
+  if (title !== "C and C++ projects for beginners to advanced | C/C++ Arena") throw new Error("page title is " + title);
   await apGo(L("c-hello", 3));
   await ap.locator(".cm-content").click();
   await ap.keyboard.press("Escape");
@@ -1047,6 +1048,11 @@ await test("Arena sites: the header button, the footer row and the phone menu li
 });
 
 // ---------------------------------------------------------------- SEO
+/** The structured data in a pre-rendered page. */
+const jsonld = async (route) => {
+  const html = await (await page.request.get(BASE + (route === "/" ? "" : route.slice(1) + "/"))).text();
+  return [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+};
 await test("SEO: real URLs, per-page metadata, sitemap and old hash links", async () => {
   const get = async (p) => (await page.request.get(BASE + p)).text();
   const step = await get(L("c-pointers", 2).slice(1) + "/");
@@ -1060,12 +1066,10 @@ await test("SEO: real URLs, per-page metadata, sitemap and old hash links", asyn
   ])
     if (!re.test(step)) throw new Error("step page is missing its " + what);
   // Lessons, topics, projects, pro and visualization pages carry a BreadcrumbList ending at the page's own address.
-  for (const [route, middle] of [[L("c-pointers", 2), "/learn/"], ["/topics/c-pointers", "/topics/"], ["/projects/calculator", "/projects/"], ["/pro/toolchain", "/pro/"], ["/visualize/list-push", "/visualize/"]]) {
-    const html = await get(route.slice(1) + "/");
-    const lds = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
-    const crumbs = lds.find((j) => j["@type"] === "BreadcrumbList")?.itemListElement ?? [];
+  for (const [route, ...middle] of [[L("c-pointers", 2), "/learn/", "/learn/c-pointers/"], ["/learn/c-pointers", "/learn/"], ["/topics/c-pointers", "/topics/"], ["/projects/calculator", "/projects/"], ["/pro/toolchain", "/pro/"], ["/visualize/list-push", "/visualize/"]]) {
+    const crumbs = (await jsonld(route)).find((j) => j["@type"] === "BreadcrumbList")?.itemListElement ?? [];
     const items = crumbs.map((c) => new URL(c.item).pathname);
-    if (crumbs.length !== 3 || items[1] !== middle || items[2] !== route + "/" || crumbs.some((c, i) => c.position !== i + 1 || !c.name)) throw new Error(`${route} has a wrong BreadcrumbList: ${JSON.stringify(crumbs)}`);
+    if (JSON.stringify(items) !== JSON.stringify(["/", ...middle, route + "/"]) || crumbs.some((c, i) => c.position !== i + 1 || !c.name)) throw new Error(`${route} has a wrong BreadcrumbList: ${JSON.stringify(crumbs)}`);
   }
   const home = await get("");
   if (!/"@type":"Course"/.test(home)) throw new Error("home page has no Course structured data");
@@ -1099,6 +1103,127 @@ await test("SEO: real URLs, per-page metadata, sitemap and old hash links", asyn
   if (res.status() !== 404) throw new Error("unknown pages should return 404, got " + res.status());
   await page.goto(BASE + "no-such-page");
   await page.getByRole("heading", { name: "Page not found" }).waitFor();
+});
+
+await test("module pages: every /learn/<module>/ lists its steps, in the HTML and in the app", async () => {
+  const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  for (const m of content.modules) {
+    const res = await page.request.get(BASE + `learn/${m.id}/`);
+    if (res.status() !== 200) throw new Error(`/learn/${m.id}/ returns ${res.status()}`);
+    const html = await res.text();
+    if (unesc(html.match(/<title>(.*?)<\/title>/)[1]) !== fullTitle(titles.module(m))) throw new Error(`/learn/${m.id}/ has the wrong title`);
+    for (const s of m.steps) if (!html.includes(`href="${BASE_PATH}learn/${m.id}/${s.slug}/"`)) throw new Error(`/learn/${m.id}/ doesn't link to its step ${s.slug}`);
+    const list = (await jsonld(`/learn/${m.id}`)).find((j) => j["@type"] === "CollectionPage")?.mainEntity?.itemListElement ?? [];
+    if (list.length !== m.steps.length) throw new Error(`/learn/${m.id}/ lists ${list.length} steps in its structured data`);
+  }
+  // The app shows the same page, and its links go to the steps.
+  for (const id of ["c-hello", "cpp-move"]) {
+    const m = content.modules.find((x) => x.id === id);
+    await go(`/learn/${id}/`);
+    await page.getByRole("heading", { name: m.title, level: 1 }).waitFor();
+    await page.locator("footer .footer-grid").waitFor();
+    if ((await page.locator(".steplist li").count()) !== m.steps.length) throw new Error(`the app's /learn/${id}/ doesn't list every step`);
+    if ((await page.title()) !== fullTitle(titles.module(m))) throw new Error("the app's module page title is " + (await page.title()));
+  }
+  await page.locator(".steplist a").first().click();
+  await page.getByRole("heading", { name: content.modules.find((x) => x.id === "cpp-move").steps[0].title, level: 1 }).waitFor();
+  // A step's breadcrumb leads back to its module.
+  await page.locator(".crumbs a", { hasText: content.modules.find((x) => x.id === "cpp-move").title }).click();
+  await page.waitForURL(new RegExp(`${BASE_PATH}learn/cpp-move/$`));
+  // An unknown module is still "not found".
+  await go("/learn/no-such-module/");
+  await page.getByRole("heading", { name: "Page not found" }).waitFor();
+});
+
+await test("SEO: sitemap lastmod is each page's own content date", async () => {
+  const sitemap = await (await page.request.get(BASE + "sitemap.xml")).text();
+  const entries = [...sitemap.matchAll(/<url><loc>([^<]+)<\/loc>(?:<lastmod>([^<]+)<\/lastmod>)?<\/url>/g)].map((m) => [new URL(m[1]).pathname, m[2]]);
+  if (entries.length < 380) throw new Error("only " + entries.length + " sitemap entries");
+  const missing = entries.filter(([, d]) => !d);
+  if (missing.length) throw new Error(`${missing.length} URLs have no lastmod (is the git history shallow?), e.g. ${missing[0][0]}`);
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  for (const [loc, d] of entries) if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > tomorrow) throw new Error(`${loc} has lastmod ${d}`);
+  const distinct = new Set(entries.map(([, d]) => d));
+  if (distinct.size < 5) throw new Error(`only ${distinct.size} different lastmod dates: ${[...distinct].join(", ")}`);
+  for (const [p] of [["/learn/c-hello/"], ["/learn/cpp-move/"]]) if (!entries.some(([loc]) => loc === p)) throw new Error("sitemap is missing " + p);
+});
+
+await test("SEO: hub and app pages have structured data, topics have author and dates, no ratings", async () => {
+  for (const [route, type] of [
+    ["/learn", "CollectionPage"],
+    ["/projects", "CollectionPage"],
+    ["/pro", "CollectionPage"],
+    ["/topics", "CollectionPage"],
+    ["/visualize", "CollectionPage"],
+    ["/learn/c-hello", "CollectionPage"],
+    ["/daily", "WebPage"],
+    ["/deathmatch", "WebPage"],
+    ["/playground", "WebApplication"],
+    ["/placement", "Quiz"],
+    ["/next", "Article"],
+  ]) {
+    const lds = await jsonld(route);
+    const main = lds.find((j) => j["@type"] === type);
+    if (!main) throw new Error(`${route} has no ${type} (has ${lds.map((j) => j["@type"]).join(", ")})`);
+    if (main.url && new URL(main.url).pathname !== route + "/") throw new Error(`${route}'s ${type} has the url ${main.url}`);
+    if (type === "CollectionPage" && !(main.mainEntity?.itemListElement?.length > 0 && main.mainEntity.itemListElement.every((it, i) => it.position === i + 1 && it.name && it.url.endsWith("/"))))
+      throw new Error(`${route}'s ItemList is empty or malformed`);
+    if (!lds.some((j) => j["@type"] === "BreadcrumbList")) throw new Error(`${route} has no BreadcrumbList`);
+  }
+  for (const slug of ["c-hello-world", "c-pointers"]) {
+    const art = (await jsonld(`/topics/${slug}`)).find((j) => j["@type"] === "TechArticle");
+    for (const k of ["author", "publisher", "datePublished", "dateModified", "image"]) if (!art?.[k]) throw new Error(`/topics/${slug}/ TechArticle has no ${k}`);
+    if (!(Date.parse(art.datePublished) <= Date.parse(art.dateModified))) throw new Error(`/topics/${slug}/ was modified (${art.dateModified}) before it was published (${art.datePublished})`);
+    const img = await page.request.get(BASE + new URL(art.image).pathname.replace(/^\//, ""));
+    if (img.status() !== 200) throw new Error(`/topics/${slug}/'s image ${art.image} doesn't exist`);
+  }
+  const rated = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (e.name.endsWith(".html") && /"@type":"(Aggregate)?Rating"|"(aggregateRating|review)":/.test(fs.readFileSync(f, "utf8"))) rated.push(path.relative(DIST, f));
+    }
+  };
+  walk(DIST);
+  if (rated.length) throw new Error("ratings in structured data: " + rated.slice(0, 5).join(", "));
+});
+
+await test("SEO: titles fit in search results and the app keeps the pre-rendered title", async () => {
+  const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  const sitemap = await (await page.request.get(BASE + "sitemap.xml")).text();
+  const long = [];
+  for (const [, loc] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+    const rel = new URL(loc).pathname.replace(/^\//, "");
+    const title = unesc(fs.readFileSync(path.join(DIST, rel, "index.html"), "utf8").match(/<title>(.*?)<\/title>/)[1]);
+    if (title.length > 60) long.push(`${title.length} ${title}`);
+  }
+  if (long.length) throw new Error(`${long.length} titles over 60 characters:\n  ${long.slice(0, 10).join("\n  ")}`);
+  const ctx = await browser.newContext({ serviceWorkers: "block" });
+  const pg = await ctx.newPage();
+  const routes = ["/", "/learn", "/learn/c-hello", L("c-pointers", 2), "/deathmatch", "/daily", "/placement", "/playground", "/next", "/projects", "/projects/calculator", "/pro", "/pro/toolchain", "/topics", "/topics/c-hello-world", "/visualize", "/visualize/variables"];
+  for (const route of routes) {
+    const url = BASE + (route === "/" ? "" : route.slice(1) + "/");
+    const raw = unesc((await (await pg.request.get(url)).text()).match(/<title>(.*?)<\/title>/)[1]);
+    await pg.goto(url);
+    await pg.locator("footer .footer-grid").waitFor();
+    await pg.waitForTimeout(100);
+    const shown = await pg.title();
+    if (shown !== raw) throw new Error(`${route}: the HTML's title is "${raw}" but the app sets "${shown}"`);
+  }
+  await ctx.close();
+});
+
+await test("SEO: app pages have their real content in the pre-rendered HTML", async () => {
+  const words = async (route) => {
+    const html = await (await page.request.get(BASE + (route === "/" ? "" : route.slice(1) + "/"))).text();
+    const main = html.match(/<main id="main" class="main prerendered md">([\s\S]*?)<\/main>/)?.[1] ?? "";
+    return main.replace(/<[^>]+>/g, " ").split(/\s+/).filter((w) => /[a-z0-9]/i.test(w)).length;
+  };
+  for (const [route, min] of [["/", 300], ["/daily", 150], ["/placement", 120], ["/deathmatch", 150], ["/projects/calculator", 150], ["/learn/c-hello", 100]]) {
+    const n = await words(route);
+    if (n < min) throw new Error(`${route}'s pre-rendered HTML has only ${n} words (want ${min}+)`);
+  }
 });
 
 // ---------------------------------------------------------------- trailing slashes

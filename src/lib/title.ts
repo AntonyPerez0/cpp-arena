@@ -1,10 +1,15 @@
 import { useEffect } from "react";
+import { fullTitle } from "./page-titles.js";
 
-const SITE = "C/C++ Arena";
+export { titles } from "./page-titles.js";
 
-/** Sets the browser tab title (read first by screen readers on navigation). */
+/**
+ * Sets the browser tab title (read first by screen readers on navigation): the page's name from
+ * `titles` (src/lib/page-titles.js), the same one scripts/prerender.mjs writes into the page's HTML.
+ * Null is the home page.
+ */
 export function useTitle(title: string | null) {
   useEffect(() => {
-    document.title = title ? `${title} | ${SITE}` : `${SITE}: learn C and C++ with a real compiler in your browser`;
+    document.title = fullTitle(title);
   }, [title]);
 }

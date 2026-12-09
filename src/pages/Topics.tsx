@@ -5,7 +5,7 @@ import { firstStepPath, moduleById, topicBySlug, topics } from "../content";
 import { visualById } from "../content/visuals";
 import Markdown from "../components/Markdown";
 import { CodeView } from "../components/highlight";
-import { useTitle } from "../lib/title";
+import { titles, useTitle } from "../lib/title";
 
 const GROUPS: [string, (t: (typeof topics)[number]) => boolean][] = [
   ["C", (t) => t.lang === "c"],
@@ -14,7 +14,7 @@ const GROUPS: [string, (t: (typeof topics)[number]) => boolean][] = [
 ];
 
 export function TopicIndex() {
-  useTitle("C and C++ topics explained");
+  useTitle(titles.topics(topics.length));
   return (
     <div>
       <div className="page-head">
@@ -43,7 +43,7 @@ export function TopicIndex() {
 export function TopicPage() {
   const { slug = "" } = useParams();
   const t = topicBySlug.get(slug);
-  useTitle(t ? t.title : "Topic not found");
+  useTitle(t ? titles.topic(t) : "Topic not found");
   if (!t) {
     return (
       <div className="page-head">
