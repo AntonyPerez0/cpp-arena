@@ -124,10 +124,13 @@ for (const f of FILES) {
 fs.writeFileSync(gzKeysFile, JSON.stringify(gzKeys));
 
 // The version names the browser's cache, so any change here makes browsers fetch the new files once.
-const manifest = { version: `${version}+eh.${key}`, files: {}, gzip: {} };
+// `hash` is each file's content hash (its .gz copy is made from it): the compiler worker asks for
+// <file>?v=<hash>, so an HTTP cache can never hand back an old file after the toolchain changes.
+const manifest = { version: `${version}+eh.${key}`, files: {}, gzip: {}, hash: {} };
 for (const f of FILES) {
   manifest.files[f] = fs.statSync(path.join(out, f)).size;
   manifest.gzip[f] = fs.statSync(path.join(out, f + ".gz")).size;
+  manifest.hash[f] = gzKeys[f].slice(0, 16);
 }
 fs.writeFileSync(path.join(out, "manifest.json"), JSON.stringify(manifest, null, 2));
 console.log(`[copy-toolchain] browsercc ${version} with exception-enabled C++ libraries -> public/toolchain`);

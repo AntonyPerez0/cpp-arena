@@ -106,6 +106,8 @@ const check = async (label = /^Check/) => {
 };
 
 const content = loadContent();
+/** A request for one of the compiler's big files (any ?v= query aside). */
+const isToolchainFile = (u) => /\/toolchain\/.+\.(wasm|tar|pch)(\.gz)?$/.test(new URL(u).pathname);
 /** The address of a module's nth step (1-based, today's order). */
 const L = (moduleId, n) => {
   const m = content.modules.find((x) => x.id === moduleId);
@@ -428,7 +430,7 @@ await test("mobile data: the compiler downloads only after asking, then stays sa
   await ctx.addInitScript(() => Object.defineProperty(navigator, "connection", { value: { type: "cellular", effectiveType: "4g", saveData: false, addEventListener() {} } }));
   const pg = await ctx.newPage();
   const wasm = [];
-  pg.on("request", (r) => /\/toolchain\/.+\.(wasm|tar|pch)(\.gz)?$/.test(r.url()) && wasm.push(r.url()));
+  pg.on("request", (r) => isToolchainFile(r.url()) && wasm.push(r.url()));
   await pg.goto(BASE + L("c-hello", 1).slice(1));
   await pg.getByText("You're on mobile data.").waitFor();
   await pg.waitForTimeout(1500);
@@ -437,7 +439,14 @@ await test("mobile data: the compiler downloads only after asking, then stays sa
   await pg.getByText("Compiler ready").first().waitFor({ timeout: 240000 });
   if (!wasm.length) throw new Error("the Download button didn't fetch the compiler");
   // Browsers that can unpack gzip download the compressed copies (about a third of the size).
-  if (wasm.some((u) => !u.endsWith(".gz"))) throw new Error("fetched an uncompressed toolchain file: " + wasm.find((u) => !u.endsWith(".gz")));
+  if (wasm.some((u) => !new URL(u).pathname.endsWith(".gz"))) throw new Error("fetched an uncompressed toolchain file: " + wasm.find((u) => !new URL(u).pathname.endsWith(".gz")));
+  // Each file's address carries its content hash (toolchainUrl), so no HTTP cache can serve an old compiler.
+  const hashes = JSON.parse(fs.readFileSync(path.join(DIST, "toolchain", "manifest.json"), "utf8")).hash;
+  for (const u of wasm) {
+    const url = new URL(u);
+    const file = url.pathname.split("/").pop().replace(/\.gz$/, "");
+    if (!hashes?.[file] || url.searchParams.get("v") !== hashes[file]) throw new Error(`${u} doesn't carry ?v=${hashes?.[file]}`);
+  }
   // Saved in the browser now, so the next lesson loads it without asking (and without new downloads).
   wasm.length = 0;
   await pg.goto(BASE + L("c-hello", 2).slice(1));
@@ -451,7 +460,7 @@ await test("the compiler isn't downloaded on page load, only once the learner st
   const ctx = await browser.newContext({ serviceWorkers: "block" });
   const pg = await ctx.newPage();
   const wasm = [];
-  pg.on("request", (r) => /\/toolchain\/.+\.(wasm|tar|pch)(\.gz)?$/.test(r.url()) && wasm.push(r.url()));
+  pg.on("request", (r) => isToolchainFile(r.url()) && wasm.push(r.url()));
   for (const route of [L("c-hello", 1), L("cpp-basics", 1), "/playground"]) {
     await pg.goto(BASE + route.slice(1) + "/");
     await pg.locator(".compiler-note", { hasText: "The compiler loads when you start coding" }).waitFor();
