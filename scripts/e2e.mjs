@@ -681,6 +681,52 @@ await test("daily challenge: answer it, see the streak, and it stays done", asyn
   await ctx.close();
 });
 
+await test("phone width: the longest drill of every type fits, in the daily challenge and in Deathmatch", async () => {
+  const pool = content.drills.filter((d) => d.type !== "boss").sort((a, b) => a.id.localeCompare(b.id));
+  const longest = (texts) => Math.max(...texts.map((t) => t.length));
+  // Code is as wide as its longest line; a choice is as wide as its longest word.
+  const width = (d) => longest(d.type === "choice" ? d.choices.join(" ").split(/\s+/) : d.display.split("\n"));
+  const drills = ["bug", "predict", "fill", "compiles", "choice"].map((type) => pool.filter((d) => d.type === type).reduce((a, b) => (width(b) > width(a) ? b : a)));
+  // The first date that gets this drill: the same pick as dailyDrill in src/pages/Daily.tsx.
+  const dayOf = (drill) => {
+    for (let t = Date.UTC(2027, 0, 1); ; t += 86_400_000) {
+      const day = new Date(t).toISOString().slice(0, 10);
+      let h = 2166136261;
+      for (const c of day) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+      if (pool[h % pool.length] === drill) return day;
+    }
+  };
+  const problems = [];
+  for (const drill of drills) {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 780 }, serviceWorkers: "block" });
+    // Due for review and nothing else is, so a warm-up run shows exactly this drill.
+    await ctx.addInitScript((id) => {
+      localStorage.setItem("cpp-arena-v1", JSON.stringify({ version: 1, drills: { [id]: { box: 1, right: 0, wrong: 1, last: 0, due: 0 } }, settings: { sound: false, unlockAll: true } }));
+    }, drill.id);
+    const pg = await ctx.newPage();
+    await pg.clock.setFixedTime(new Date(dayOf(drill) + "T12:00:00"));
+    const fits = async (where) => {
+      const extra = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (extra > 1) problems.push(`${where}, ${drill.type} drill ${drill.id}: ${extra}px wider than the screen`);
+    };
+    for (const route of ["daily/", "deathmatch/"]) {
+      await pg.goto(BASE + route);
+      if (route === "deathmatch/") await pg.getByRole("button", { name: /^Warm-up/ }).click();
+      await pg.locator(`.rep[data-drill="${drill.id}"]`).waitFor({ timeout: 15000 });
+      await fits(route);
+      if (drill.type === "bug" && !(await pg.locator(".buglines").evaluate((e) => e.scrollWidth > e.clientWidth))) problems.push(`${route}: the long line in ${drill.id} can't be scrolled to`);
+      if (drill.type === "predict") {
+        await pg.locator(".answer-input").fill("9".repeat(80));
+        await pg.keyboard.press("Enter");
+        await pg.locator(".death").waitFor();
+        await fits(route + " answered");
+      }
+    }
+    await ctx.close();
+  }
+  if (problems.length) throw new Error(problems.join("\n"));
+});
+
 await test("interview prep: open to everyone, all question types answer correctly", async () => {
   const ctx = await browser.newContext({ serviceWorkers: "block" });
   const pg = await ctx.newPage();
