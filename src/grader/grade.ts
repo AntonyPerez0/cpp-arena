@@ -1,12 +1,13 @@
 import { compileAndRun, type RunResult } from "../compiler/client";
 import type { Exercise } from "../content/types";
-import { harnessSource, normalizeOutput, parseChecks, checkRules, runInput } from "./assemble.js";
+import { harnessSource, normalizeOutput, parseChecks, checkRules, runInput, shownStdin } from "./assemble.js";
 import { parseDiagnostics, type Diagnostic } from "./friendly";
 
 export type TestResult = {
   name: string;
   pass: boolean;
   hidden?: boolean;
+  /** What the program read; "" is shown as empty input, and undefined means the test doesn't use stdin. */
   stdin?: string;
   files?: Record<string, string>;
   args?: string[];
@@ -83,7 +84,7 @@ export async function grade(ex: Exercise, code: string): Promise<GradeResult> {
       const exitOk = t.exit == null || (r?.exitCode ?? 0) === t.exit;
       const pass = !!r && !r.timedOut && !r.crash && got === t.expect && exitOk;
       const exitNote = r && !exitOk ? `The program exited with code ${r.exitCode ?? 0}, but this test expects exit code ${t.exit}.` : undefined;
-      return { name: t.name, pass, hidden: t.hidden, stdin: t.stdin, files: t.files, args: t.args, expected: t.expect, got, note: pass ? undefined : exitNote ?? note };
+      return { name: t.name, pass, hidden: t.hidden, stdin: shownStdin(t, ex.tests), files: t.files, args: t.args, expected: t.expect, got, note: pass ? undefined : exitNote ?? note };
     });
     const first = res.runs[0];
     runNote = first && ex.tests[0]?.exit != null && (first.exitCode ?? 0) === ex.tests[0].exit && !first.crash && !first.timedOut ? undefined : describeRun(first);

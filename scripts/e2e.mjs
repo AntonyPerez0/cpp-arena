@@ -11,6 +11,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { loadContent } from "./load-content.mjs";
 import { withSlash } from "../src/lib/trailing-slash.js";
 import { fullTitle, titles } from "../src/lib/page-titles.js";
+import { shownStdin } from "../src/grader/assemble.js";
 
 const DIST = path.resolve("dist");
 const PORT = Number(process.env.E2E_PORT ?? 4789);
@@ -352,6 +353,50 @@ await test("command-line arguments and exit codes are graded (c-program challeng
   await setEditor(step.solution);
   await check();
   await page.locator(".banner", { hasText: "All tests passed" }).waitFor({ timeout: 5000 });
+});
+
+/** The labels and boxes shown under a failed test, e.g. { input: "7", expected: "Got 7", ... }. */
+const failedTest = (name) =>
+  page.locator(".tests > .t-fail", { has: page.locator(".t-name", { hasText: name }) }).first().evaluate((li) =>
+    Object.fromEntries([...li.querySelectorAll(".t-detail .lbl")].map((l) => [l.textContent, l.nextElementSibling.textContent])),
+  );
+
+await test("a failed test on empty input says the input was empty (c-input-5, issue #43)", async () => {
+  const at = content.modules.find((m) => m.id === "c-input").steps.findIndex((s) => s.id === "c-input-5");
+  await go(L("c-input", at + 1));
+  // scanf returns EOF (-1) on empty input, so "!= 0" wrongly counts it as a successful read.
+  await setEditor('#include <stdio.h>\nint main(void) {\n    int n;\n    if (scanf("%d", &n) != 0) printf("Got %d\\n", n);\n    else printf("Not a number\\n");\n    return 0;\n}\n');
+  await check();
+  const shown = await failedTest("Test 3");
+  if (shown.input !== "(nothing)" || shown.expected !== "Not a number") throw new Error("unexpected details: " + JSON.stringify(shown));
+  await shot("empty-input-fail");
+  // A test that does have input still shows it as is.
+  await setEditor("int main(void) { return 0; }\n");
+  await check();
+  const first = await failedTest("Test 1");
+  if (first.input?.trim() !== "7") throw new Error("unexpected details: " + JSON.stringify(first));
+});
+
+await test("failed tests that don't use stdin show no input box (no input, files, arguments, functions)", async () => {
+  const nothing = "int main(void) { return 0; }\n";
+  for (const [moduleId, id, name, code] of [
+    ["c-hello", "c-hello-3", "Output", nothing],
+    ["c-files", "c-files-2", "Test 1", nothing],
+    ["c-program", "c-program-5", "Test 1", nothing],
+    ["c-program", "c-program-5", "Test 2", nothing], // run with no arguments at all
+    ["c-funcs", "c-funcs-2", "max3(1, 2, 3)", "int max3(int a, int b, int c) {\n    return a + b - c;\n}\n"],
+  ]) {
+    const at = content.modules.find((m) => m.id === moduleId).steps.findIndex((s) => s.id === id);
+    await go(L(moduleId, at + 1));
+    await setEditor(code);
+    await check();
+    const shown = await failedTest(name);
+    if ("input" in shown || !("expected" in shown)) throw new Error(`${id} ${name}: unexpected details ${JSON.stringify(shown)}`);
+  }
+  // No lesson mixes stdin tests with file or argument tests yet, so check that rule directly.
+  const typed = { stdin: "7\n" };
+  for (const t of [{ stdin: "", args: ["x"] }, { stdin: "", files: { "a.txt": "" } }])
+    if (shownStdin(t, [typed, t]) !== undefined) throw new Error("a test with only files or arguments counts as empty input");
 });
 
 await test("pro track pages render, and the starter pack downloads", async () => {
