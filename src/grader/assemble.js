@@ -242,3 +242,13 @@ export function runInput(t) {
   if (!hasFiles && !hasArgs) return t.stdin ?? "";
   return { stdin: t.stdin ?? "", files: t.files ?? {}, args: (t.args ?? []).map(String) };
 }
+
+/**
+ * The stdin to show with a failed test, or undefined when stdin isn't one of its inputs.
+ * The content build stores "" for tests that don't mention stdin, so "" counts as "tested on
+ * empty input" only if the exercise's other tests use stdin and this one has no files or arguments.
+ */
+export function shownStdin(t, tests) {
+  if (t.stdin) return t.stdin;
+  return typeof runInput(t) === "string" && tests.some((o) => o.stdin) ? "" : undefined;
+}

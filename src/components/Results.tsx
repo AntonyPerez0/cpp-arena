@@ -95,10 +95,12 @@ export default function Results({ result, attempt }: { result: GradeResult; atte
                           </div>
                         ))
                       : null}
-                    {t.stdin ? (
+                    {t.stdin !== undefined ? (
                       <div>
                         <span className="lbl">input</span>
-                        <pre tabIndex={0} className="console tiny">{t.stdin.replace(/\n$/, "")}</pre>
+                        <pre tabIndex={0} className="console tiny">
+                          <Visible s={t.stdin} />
+                        </pre>
                       </div>
                     ) : null}
                     {t.expected !== undefined && (
