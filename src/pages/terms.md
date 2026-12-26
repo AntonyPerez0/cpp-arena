@@ -15,11 +15,11 @@ Only test security on systems you own or have clear permission to test.
 
 You are responsible for the code you write, run, copy or share, and for what it does, here or anywhere else.
 
-Programs run inside your own browser, on your own device. {SITE} has no server that runs them, and it doesn't receive or check them. Pro Track projects are different: you build and run them on your own computer or in GitHub Codespaces, and GitHub Actions grades them in your own GitHub repository. {SITE} doesn't receive those either.
+Programs run inside your own browser, on your own device. {SITE} has no server that runs them, and it doesn't receive or check them, unless you send one in a report. Pro Track projects are different: you build and run them on your own computer or in GitHub Codespaces, and GitHub Actions grades them in your own GitHub repository. {SITE} doesn't receive those either.
 
 <h2 id="shared">Programs other people share</h2>
 
-A Playground link carries its program inside the link itself. {SITE} doesn't receive, store, check or endorse the programs people share. Whoever makes a link is responsible for what is in it. Read a shared program before you run it, and don't type passwords or personal details into it.
+A Playground link carries its program inside the link itself. {SITE} doesn't receive, store or check the programs people share, unless someone reports one, and it doesn't endorse them. Whoever makes a link is responsible for what is in it. Read a shared program before you run it, and don't type passwords or personal details into it.
 
 <h2 id="warranty">No warranty</h2>
 
@@ -31,7 +31,11 @@ As far as the law allows, the author of {SITE} isn't liable for any loss or dama
 
 <h2 id="misuse">Report misuse</h2>
 
-If you see a link or program that breaks these rules, or something here that you believe infringes your copyright, please [report it on GitHub](https://github.com/AntonyPerez0/cpp-arena/issues/new). Reports are public: leave out personal details and the working link, and say what it does. You'll be asked for more if it's needed.
+If you see a link or program that breaks these rules, or something here that you believe infringes your copyright, please email {EMAIL}. Say what it does and where you found it, and include the link. Your email is private, unlike a GitHub issue. {SITE} can't delete a shared program, because it lives inside its link, so please also report it wherever the link was posted.
+
+For a mistake in a lesson, use ["Report a problem"](https://github.com/AntonyPerez0/cpp-arena/issues/new). Those reports are public.
+
+Found a security problem in the site itself? Report it [privately on GitHub](https://github.com/AntonyPerez0/cpp-arena/security/advisories/new) or by email to {EMAIL}.
 
 <h2 id="licenses">Licenses</h2>
 
@@ -62,9 +66,11 @@ No account, no ads, no analytics.
 
 **Report a problem.** On an exercise, this link opens GitHub with the exercise, your code, your last result and your browser's name and version filled in. GitHub receives them when you open the link, and what you submit there is public.
 
+**Email.** If you email {EMAIL}, the author receives your address and what you write. Cloudflare forwards the message to the author's inbox. What you send is used only to answer you and deal with your report, and you can ask for it to be deleted.
+
 {SITE} isn't aimed at children under 13 and doesn't ask for personal details. The name on a certificate is optional and stays in your browser unless you share it or turn on GitHub sync.
 
-Questions about privacy: [ask on GitHub](https://github.com/AntonyPerez0/cpp-arena/issues/new). Questions there are public too.
+Questions about privacy: email {EMAIL}.
 
 <h2 id="changes">Changes to these terms</h2>
 

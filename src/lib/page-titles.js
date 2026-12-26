@@ -4,6 +4,8 @@
 // the suffix included, so search results don't cut them off.
 
 export const SITE_NAME = "C/C++ Arena";
+/** Where people write about abuse, copyright, privacy and security. Mistakes in lessons go to GitHub (src/lib/site.ts). */
+export const CONTACT_EMAIL = "contact@cpparena.com";
 export const HOME_TITLE = `${SITE_NAME}: learn C and C++ with an in-browser compiler`;
 export const MAX_TITLE = 60;
 
