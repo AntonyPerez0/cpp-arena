@@ -10,7 +10,7 @@ import { chromium } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
 import { loadContent } from "./load-content.mjs";
 import { withSlash } from "../src/lib/trailing-slash.js";
-import { fullTitle, titles } from "../src/lib/page-titles.js";
+import { CONTACT_EMAIL, fullTitle, titles } from "../src/lib/page-titles.js";
 import { shownStdin } from "../src/grader/assemble.js";
 import { inlineHashes } from "./csp.mjs";
 
@@ -533,20 +533,30 @@ await test("shared programs: the notice stays until the code is edited, and dama
   if (await note.count()) throw new Error("the notice shows for the learner's own program");
   await setEditorIn(pg, "int main(void) { return 0; } // my own program\n", "C (C17)");
   await pg.goto("about:blank");
-  await pg.goto(await shareLink({ lang: "c", code: '#include <stdio.h>\nint main(void) { char w[9] = ""; scanf("%8s", w); printf("got %s\\n", w); }\n', stdin: "one" }));
+  const link = await shareLink({ lang: "c", code: '#include <stdio.h>\nint main(void) { char w[9] = ""; scanf("%8s", w); printf("got %s\\n", w); }\n', stdin: "one" });
+  await pg.goto(link);
   await note.waitFor();
   if (!(await note.isVisible())) throw new Error("the notice isn't visible");
   if ((await note.getByRole("link", { name: "Terms and privacy" }).getAttribute("href")) !== `${BASE_PATH}terms/#shared`) throw new Error("the notice doesn't link to the terms");
+  // The report is an email with the link in it, still the opened one after the input is edited.
+  const checkReport = async (last) => {
+    const mail = new URL(await note.getByRole("link", { name: "Report this program" }).getAttribute("href"));
+    if (mail.protocol !== "mailto:" || mail.pathname !== CONTACT_EMAIL || mail.searchParams.get("subject") !== "Report a shared program on C/C++ Arena") throw new Error("unexpected report link " + mail);
+    if (mail.searchParams.get("body").split("\r\n").pop() !== last) throw new Error(`the report doesn't end with ${last}: ${mail}`);
+  };
+  await checkReport(link);
   const res = await new AxeBuilder({ page: pg }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
   if (res.violations.length) throw new Error("axe: " + res.violations.map((v) => `${v.id} at ${v.nodes[0].target.join(" ")}`).join(", "));
   // Editing the input, running it, another language and reloading the link don't make it the learner's own program.
   await pg.locator("#pg-stdin").fill("two");
   await note.waitFor();
+  await checkReport(link);
   await pg.getByRole("button", { name: /^Run$/ }).click();
   await pg.locator(".playground .console", { hasText: "got two" }).waitFor({ timeout: 240000 });
   await note.waitFor();
   await pg.getByLabel("C++ (C++20)").check();
   await note.waitFor({ state: "detached" });
+  if (await pg.getByRole("link", { name: "Report this program" }).count()) throw new Error("the learner's own program can be reported");
   await pg.getByLabel("C (C17)").check();
   await note.waitFor();
   await pg.reload();
@@ -573,6 +583,11 @@ await test("shared programs: the notice stays until the code is edited, and dama
     await pg.locator(".shared-note", { hasText: "That share link is damaged, so the program couldn't be loaded." }).waitFor({ timeout: 15000 });
     if ((await pg.evaluate(() => localStorage.getItem("cpp-arena-playground"))) !== mine) throw new Error("a damaged link replaced the learner's program");
   }
+  // A link too long for a mailto: address is left out of the report.
+  await pg.goto("about:blank");
+  await pg.goto(await shareLink({ lang: "c", code: "int main(void) {} // " + Array.from({ length: 1000 }, (_, i) => (i * 7919) % 100_003).join(" "), stdin: "" }));
+  await note.waitFor();
+  await checkReport("(please paste it here)");
   // A program too big to be opened from a link isn't made into one.
   await setEditorIn(pg, "/*" + "0123456789abcdef".repeat(70_000) + "*/\nint main(void) {}\n");
   await pg.getByRole("button", { name: "Share" }).click();
@@ -1325,6 +1340,8 @@ await test("terms and privacy: linked from every page's footer, the same text in
     const link = page.locator("footer").getByRole("link", { name: "Terms and privacy" });
     await link.waitFor();
     if ((await link.getAttribute("href")) !== `${BASE_PATH}terms/`) throw new Error(`${route}'s footer links to ${await link.getAttribute("href")}`);
+    const contact = await page.locator("footer").getByRole("link", { name: "Contact", exact: true }).getAttribute("href");
+    if (contact !== `mailto:${CONTACT_EMAIL}`) throw new Error(`${route}'s footer has the contact link ${contact}`);
   }
   await page.locator("footer").getByRole("link", { name: "Terms and privacy" }).click();
   await page.getByRole("heading", { name: "Terms and privacy", level: 1 }).waitFor();
@@ -1343,7 +1360,9 @@ await test("terms and privacy: linked from every page's footer, the same text in
     return text;
   }, html);
   if (squash(plain) !== app || app.length < 3000) throw new Error("the pre-rendered terms differ from the app's");
-  if (/\{SITE\}|@/.test(app)) throw new Error("the terms have an unfilled name or an email address");
+  if (/\{[A-Z]+\}/.test(app)) throw new Error("the terms have an unfilled name");
+  const mails = await page.locator("#main .md a", { hasText: "@" }).evaluateAll((as) => as.map((a) => `${a.textContent} ${a.getAttribute("href")}`));
+  if (mails.length !== 4 || app.split("@").length !== 5 || mails.some((m) => m !== `${CONTACT_EMAIL} mailto:${CONTACT_EMAIL}`)) throw new Error("the terms' email addresses: " + mails.join(", "));
   const files = await page.locator('#main .md a[href*="/licenses/"]').evaluateAll((as) => as.map((a) => a.href));
   const published = fs.readdirSync(path.join(DIST, "licenses"));
   if (files.length !== published.length) throw new Error(`the page links ${files.length} license files, the site has ${published.length}`);
@@ -1365,6 +1384,19 @@ await test("terms and privacy: linked from every page's footer, the same text in
   );
   await apGo("/terms");
   await axe("terms");
+});
+
+await test("email addresses: every built page keeps them from Cloudflare's rewriting, and links to Contact", async () => {
+  let contacts = 0;
+  for (const f of fs.readdirSync(DIST, { recursive: true }).filter((f) => f.endsWith(".html"))) {
+    const html = fs.readFileSync(path.join(DIST, f), "utf8");
+    // Each pair of comments holds one whole link or some text, never part of a tag.
+    const rest = html.replace(/<!--email_off-->(?:<a [^<>]*>[^<>]*<\/a>|[^<>]*)<!--\/email_off-->/g, "");
+    if (/email_off|mailto:/.test(rest) || rest.includes(CONTACT_EMAIL) || /[\w.+-]+@[\w-]+\.[a-z]/i.test(rest.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, ""))) throw new Error(f + " has an email address or link that Cloudflare would rewrite");
+    if (html.includes(`<footer class="footer">`) && html.includes(`<!--email_off--><a href="mailto:${CONTACT_EMAIL}">Contact</a><!--/email_off-->`)) contacts++;
+    else if (!html.includes('http-equiv="refresh"')) throw new Error(f + " has no contact link");
+  }
+  if (contacts < 400) throw new Error(`only ${contacts} pages have a contact link`);
 });
 
 await test("security: every built page has a Content-Security-Policy that covers all its scripts", async () => {
