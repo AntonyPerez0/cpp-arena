@@ -36,6 +36,7 @@ export const titles = {
   placement: () => "C and C++ placement quiz: where to start",
   playground: () => "Online C and C++ compiler in your browser",
   next: (next) => next.title,
+  terms: () => "Terms and privacy",
   certificate: () => "Certificates",
   profile: () => "Your progress",
   notFound: () => "Page not found",

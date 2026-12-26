@@ -8,7 +8,7 @@ Every project is graded automatically by **GitHub Actions** each time you push, 
 
 1. Use **GitHub Codespaces** (a full Linux development environment in your browser) or any Linux or macOS machine.
    - Codespaces: on this repository's page, **Code > Codespaces > Create codespace on main**. The tools install themselves (it takes a few minutes the first time).
-   - Your own machine (Ubuntu/Debian): `bash tools/setup.sh`
+   - Your own machine (Ubuntu/Debian): `bash tools/setup.sh`. It uses `sudo` to install packages with `apt-get`; read it first if you like.
 2. Check your tools: `bash tools/doctor.sh`
 3. Open `projects/01-toolchain/README.md` and start.
 

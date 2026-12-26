@@ -31,6 +31,7 @@ export function describeRun(r: RunResult | undefined): string | undefined {
   if (!r) return "The program did not run (a previous test stopped the run).";
   if (r.timedOut) return "Time limit exceeded. The program ran for over 3 seconds; look for an infinite loop or a scanf that waits for input that never comes.";
   if (r.crash === "output-limit") return "Output limit hit (over 64 KB printed). Probably a loop that never stops printing.";
+  if (r.crash === "unknown-import") return "The program wasn't started. It asks for a function this site doesn't provide: programs here can only use the C and C++ standard libraries.";
   if (r.crash) {
     if (/out of bounds/.test(r.crash)) return "Crash: memory access out of bounds. This is like a segfault: a bad pointer, a NULL dereference, or an index far past the end of an array.";
     if (r.crash === "uncaught-exception") {

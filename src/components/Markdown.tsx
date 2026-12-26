@@ -26,7 +26,11 @@ function shiftHeadings(html: string, top: number): string {
 /** Links to site pages get the trailing slash their canonical address has (/learn/, not /learn). */
 const slashLinks = (html: string) => html.replace(/<a href="(\/[^"]*)"/g, (_, href: string) => `<a href="${withSlash(href)}"`);
 
-/** Renders trusted lesson markdown (content is authored in this repo). `top` sets the level of the text's first heading. */
+/**
+ * Renders Markdown written in this repository (lessons, drills, pages). HTML in the text is passed
+ * through, so never give it text from a program, the compiler, a link or an imported file: that
+ * goes through CodeText.tsx. `top` sets the level of the text's first heading.
+ */
 export default function Markdown({ text, className = "", top }: { text: string; className?: string; top?: number }) {
   // Code blocks and tables can scroll sideways (tables do on phones), so they must be reachable with the keyboard.
   const html = useMemo(() => {
@@ -36,6 +40,7 @@ export default function Markdown({ text, className = "", top }: { text: string; 
   return <div className={"md " + className} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+/** One line of Markdown written in this repository; see Markdown above for what must not go in. */
 export function InlineMd({ text }: { text: string }) {
   const html = useMemo(() => slashLinks(marked.parseInline(text, { async: false }) as string), [text]);
   return <span dangerouslySetInnerHTML={{ __html: html }} />;

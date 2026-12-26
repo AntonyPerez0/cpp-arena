@@ -166,6 +166,20 @@ export class Toolchain {
 export const OUTPUT_LIMIT = 64 * 1024;
 
 class OutputLimit extends Error {}
+class UnknownImport extends Error {}
+
+/**
+ * The functions a program may be linked with: exactly the ones the WASI shim defines. A program
+ * can name any import it likes, and WebAssembly looks names up through an object's prototype, so
+ * every import has to be the shim's own function, and the tables it's looked up in have no prototype.
+ */
+export function wasiImports(module, wasiImport) {
+  const table = Object.assign(Object.create(null), wasiImport);
+  for (const { module: from, name, kind } of WebAssembly.Module.imports(module))
+    if (from !== "wasi_snapshot_preview1" || kind !== "function" || !Object.prototype.hasOwnProperty.call(wasiImport, name) || typeof table[name] !== "function")
+      throw new UnknownImport(`${from}.${name}`);
+  return Object.assign(Object.create(null), { wasi_snapshot_preview1: table });
+}
 
 /**
  * Run a compiled WASI program synchronously.
@@ -205,11 +219,15 @@ export function runWasi(module, input) {
   let crash = null;
   let inst = null;
   try {
-    inst = new WebAssembly.Instance(module, { wasi_snapshot_preview1: wasi.wasiImport });
+    inst = new WebAssembly.Instance(module, wasiImports(module, wasi.wasiImport));
     exitCode = wasi.start(inst);
   } catch (e) {
     if (e instanceof WASIProcExit) exitCode = e.code;
     else if (e instanceof OutputLimit) crash = "output-limit";
+    else if (e instanceof UnknownImport) {
+      crash = "unknown-import";
+      stderr += `The program wasn't started: it needs "${e.message.slice(0, 200)}", which isn't available here.\n`;
+    }
     else if (typeof WebAssembly.Exception === "function" && e instanceof WebAssembly.Exception) {
       // A C++ exception escaped main. Natively that calls std::terminate; say what a Linux build prints.
       crash = "uncaught-exception";

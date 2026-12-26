@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleX, Play } from "lucide-react";
+import { CircleX, Info, Play } from "lucide-react";
 import CodeEditor from "../components/CodeEditor";
 import SymbolBar from "../components/SymbolBar";
 import { DiagnosticList } from "../components/Results";
 import MobileDataCard, { CompilerNote, useCompilerAutoload } from "../components/MobileDataCard";
 import { useCompilerStatus } from "../components/CompilerBadge";
 import { runOnly } from "../grader/grade";
-import { packText, unpackText } from "../lib/pack";
+import { MAX_SHARED_BYTES, packText, unpackText } from "../lib/pack";
+import { Link } from "../lib/router";
 import { titles, useTitle } from "../lib/title";
 
 type Lang = "c" | "cpp";
-type Saved = { lang: Lang; c: string; cpp: string; stdin: string };
+type Saved = {
+  lang: Lang;
+  c: string;
+  cpp: string;
+  stdin: string;
+  /** Programs that came from a share link and haven't been edited since. Never saved (see save). */
+  fromLink?: Partial<Record<Lang, boolean>>;
+};
 
 const EXAMPLES: Record<Lang, string> = {
   c: `#include <stdio.h>
@@ -34,6 +42,8 @@ int main() {
 `,
 };
 const KEY = "cpp-arena-playground";
+const BAD_LINK = "That share link is damaged, so the program couldn't be loaded.";
+const TOO_BIG = "This program and its input are too big to share as a link.";
 
 function load(): Saved {
   const fresh: Saved = { lang: "cpp", c: EXAMPLES.c, cpp: EXAMPLES.cpp, stdin: "Ada" };
@@ -45,7 +55,12 @@ function load(): Saved {
   }
 }
 
-function save(s: Saved) {
+/** Saves the learner's own programs. One from a link isn't saved: theirs stays as it was until they edit it. */
+function save({ fromLink, ...s }: Saved) {
+  if (fromLink?.c || fromLink?.cpp) {
+    const own = load();
+    s = { lang: own.lang, stdin: own.stdin, c: fromLink.c ? own.c : s.c, cpp: fromLink.cpp ? own.cpp : s.cpp };
+  }
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
@@ -62,6 +77,8 @@ export default function Playground() {
   const [result, setResult] = useState<Result | null>(null);
   const [status, setStatus] = useState("");
   const [shared, setShared] = useState<string | null>(null);
+  const [badLink, setBadLink] = useState(false);
+  const [shareFailed, setShareFailed] = useState(false);
   const busyRef = useRef(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const compiler = useCompilerStatus();
@@ -74,20 +91,31 @@ export default function Playground() {
       save(next);
       return next;
     });
+  /** The program changed: from here on it's the learner's own, whoever wrote the first version. */
+  const setCode = (v: string) => {
+    if (v === code) return;
+    // The address stops naming the shared program, so a reload doesn't bring it back over this one.
+    if (state.fromLink?.[state.lang] && location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+    update({ [state.lang]: v, fromLink: { ...state.fromLink, [state.lang]: false } });
+  };
 
   // A shared link carries the program in the address: #code=<packed JSON>.
   useEffect(() => {
     const m = /^#code=(.+)$/.exec(location.hash);
     if (!m) return;
-    unpackText(m[1])
+    unpackText(m[1], MAX_SHARED_BYTES)
       .then((json) => {
         const p = JSON.parse(json);
-        if (p.lang !== "c" && p.lang !== "cpp") return;
-        update({ lang: p.lang, [p.lang]: String(p.code ?? ""), stdin: String(p.stdin ?? "") });
+        const lang: Lang = p.lang;
+        if (lang !== "c" && lang !== "cpp") throw new Error("not a program");
+        setState((s) => ({ ...s, [lang]: String(p.code ?? ""), lang, stdin: String(p.stdin ?? ""), fromLink: { ...s.fromLink, [lang]: true } }));
         setResult(null);
-        setStatus("Loaded the shared program.");
+        setStatus("Loaded a shared program. C/C++ Arena didn't write or check it.");
       })
-      .catch(() => setStatus("That share link is damaged, so the program couldn't be loaded."));
+      .catch(() => {
+        setBadLink(true);
+        setStatus(BAD_LINK);
+      });
   }, []);
 
   const run = useCallback(async () => {
@@ -106,7 +134,17 @@ export default function Playground() {
   }, [state]);
 
   const share = async () => {
-    const url = `${location.origin}${import.meta.env.BASE_URL}playground/#code=${await packText(JSON.stringify({ lang: state.lang, code, stdin: state.stdin }))}`;
+    let packed: string;
+    try {
+      packed = await packText(JSON.stringify({ lang: state.lang, code, stdin: state.stdin }), MAX_SHARED_BYTES);
+    } catch {
+      setShared(null);
+      setShareFailed(true);
+      setStatus(TOO_BIG);
+      return;
+    }
+    setShareFailed(false);
+    const url = `${location.origin}${import.meta.env.BASE_URL}playground/#code=${packed}`;
     setShared(url);
     try {
       if (navigator.share) {
@@ -168,11 +206,22 @@ export default function Playground() {
         ))}
       </fieldset>
 
+      {badLink && <p className="shared-note">{BAD_LINK}</p>}
+
       <div className="workbench" ref={boxRef}>
+        {state.fromLink?.[state.lang] && (
+          <p className="shared-note" id="pg-shared">
+            <Info className="icon" aria-hidden="true" />
+            <span>
+              You opened a shared program. C/C++ Arena didn't write or check it, so read it before you run it, and don't type passwords or personal details into it. Your own saved program is kept until you edit this one.{" "}
+              <Link to="/terms#shared">Terms and privacy</Link>
+            </span>
+          </p>
+        )}
         <CodeEditor
           key={state.lang}
           value={code}
-          onChange={(v) => update({ [state.lang]: v } as Partial<Saved>)}
+          onChange={setCode}
           onRun={runFromEditor}
           diagnostics={result?.diagnostics}
           minHeight="320px"
@@ -198,7 +247,7 @@ export default function Playground() {
             className="btn btn-ghost"
             onClick={() => {
               if (code === EXAMPLES[state.lang] || confirm("Replace your program with the example?")) {
-                update({ [state.lang]: EXAMPLES[state.lang] } as Partial<Saved>);
+                setCode(EXAMPLES[state.lang]);
                 setResult(null);
               }
             }}
@@ -207,6 +256,7 @@ export default function Playground() {
           </button>
         </div>
         <CompilerNote lang={state.lang} hidden={askData} />
+        {shareFailed && <p className="small">{TOO_BIG}</p>}
         {shared && (
           <p className="small">
             <label className="lbl" htmlFor="pg-link">

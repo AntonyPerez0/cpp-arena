@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const SOURCES = [
   { dir: "content", ext: /\.ya?ml$/ },
-  { dir: "src", ext: /\.(tsx?|js)$/, skip: ["generated"] },
+  { dir: "src", ext: /\.(tsx?|js|md)$/, skip: ["generated"] },
   { dir: "pro-track/starter", ext: /\.(md|cmake|txt)$/ },
   { file: "scripts/prerender.mjs" },
   { file: "index.html" },

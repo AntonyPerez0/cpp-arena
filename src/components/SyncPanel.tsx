@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { Link } from "../lib/router";
 import { importProgress, mergeStates, getState, update, type State } from "../state/store";
 import { forgetGist, gistConfig, loadFromGist, makeTransferLink, qrSvg, readTransfer, saveToGist, setGistAuto, setGistToken, syncStatus } from "../lib/sync";
 
@@ -83,7 +84,7 @@ export default function SyncPanel({ onFile, onMessage }: { onFile: () => void; o
     try {
       if (what === "save") {
         await saveToGist();
-        onMessage("Saved to your private gist.");
+        onMessage("Saved to your secret gist.");
       } else {
         const found = await loadFromGist();
         onMessage(found ? "Loaded from your gist and merged: " + summary(getState()) + "." : "No saved progress in your gists yet. Press Save to create it.");
@@ -139,11 +140,11 @@ export default function SyncPanel({ onFile, onMessage }: { onFile: () => void; o
         </div>
       )}
 
-      <h3 className="sub-h">2. Private GitHub Gist (automatic)</h3>
+      <h3 className="sub-h">2. Secret GitHub Gist (automatic)</h3>
       {cfg ? (
         <>
           <p className="small">
-            Connected. Progress is stored in a secret gist in your GitHub account, including your saved code.
+            Connected. Progress, including your saved code, is stored in a secret gist in your GitHub account: unlisted and not encrypted, so anyone who has its link can read it.
             {cfg.last ? ` Last synced ${new Date(cfg.last).toLocaleString()}.` : ""}
           </p>
           <div className="actions">
@@ -209,7 +210,9 @@ export default function SyncPanel({ onFile, onMessage }: { onFile: () => void; o
               Connect
             </button>
           </form>
-          <p className="muted small">The token stays in this browser and is only sent to GitHub. It is never included in exports or transfer links.</p>
+          <p className="muted small">The token stays in this browser and is only sent to GitHub. It is never included in exports or transfer links. The gist is unlisted and not encrypted. More in{" "}
+            <Link to="/terms#privacy">Terms and privacy</Link>.
+          </p>
         </>
       )}
 
