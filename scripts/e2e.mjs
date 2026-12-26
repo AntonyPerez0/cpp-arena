@@ -1346,9 +1346,16 @@ await test("terms and privacy: linked from every page's footer, the same text in
   }
   const npm = await (await page.request.get(BASE + "licenses/npm-packages.txt")).text();
   for (const name of ["react ", "marked ", "@codemirror/view ", "@fontsource-variable/inter ", "browsercc "]) if (!npm.includes("\n" + name)) throw new Error(name + "is missing from npm-packages.txt");
-  // A link to a section opens at that section.
+  // A link to a section opens at that section, with its heading below the sticky top bar.
   await go("/terms/#privacy");
-  await page.waitForFunction(() => Math.abs(document.getElementById("privacy")?.getBoundingClientRect().top ?? 9999) < 200, null, { timeout: 5000 });
+  await page.waitForFunction(
+    () => {
+      const top = document.getElementById("privacy")?.getBoundingClientRect().top ?? 9999;
+      return top >= document.querySelector(".topbar").getBoundingClientRect().bottom && top < 200;
+    },
+    null,
+    { timeout: 5000 },
+  );
   await apGo("/terms");
   await axe("terms");
 });

@@ -54,13 +54,13 @@ No account, no ads, no analytics.
 
 **What you choose to share.** Share links, transfer links, QR codes and certificate links carry their data inside the link, after the # sign. Browsers don't send that part to the site, but anyone who has the link can read it. A certificate link has the name on the certificate in it, and transfer links and progress files include that name too.
 
-**GitHub sync.** If you turn on GitHub sync, your GitHub token is kept in this browser's storage and sent only to GitHub, and your progress, with your saved code, is saved in a secret (unlisted, not encrypted) gist in your own GitHub account.
+**GitHub sync.** If you turn on GitHub sync, your GitHub token is kept in this browser's storage and sent only to GitHub, and your progress, with your saved code and the name for your certificate, is saved in a secret (unlisted, not encrypted) gist in your own GitHub account.
 
 **Hosting.** The site is hosted on GitHub Pages and delivered through Cloudflare. As with any website, they receive your IP address and your browser's name and version when it loads a page, and use them to deliver and protect the site: see [GitHub's](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) and [Cloudflare's](https://www.cloudflare.com/privacypolicy/) privacy statements.
 
 **Report a problem.** On an exercise, this link opens GitHub with the exercise, your code, your last result and your browser's name and version filled in. GitHub receives them when you open the link, and what you submit there is public.
 
-{SITE} isn't aimed at children under 13 and doesn't ask for personal details. The name on a certificate is optional and stays in your browser unless you share it.
+{SITE} isn't aimed at children under 13 and doesn't ask for personal details. The name on a certificate is optional and stays in your browser unless you share it or turn on GitHub sync.
 
 Questions about privacy: [ask on GitHub](https://github.com/AntonyPerez0/cpp-arena/issues/new). Questions there are public too.
 

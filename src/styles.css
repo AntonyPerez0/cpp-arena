@@ -326,6 +326,8 @@ button.pill:hover { border-color: var(--line-strong); color: var(--text); }
 .md th { background: var(--panel2); font-weight: 600; }
 .md blockquote { margin: 0.8rem 0; padding: 0.6rem 1rem; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 8px 8px 0; }
 .md h2 { margin-top: 1.6rem; }
+/* Links to a section (/terms/#privacy): keep its heading clear of the sticky top bar. */
+.md [id] { scroll-margin-top: calc(var(--header-h) + 1rem); }
 .md h3 { margin-top: 1.2rem; }
 
 /* ---------- workbench */
