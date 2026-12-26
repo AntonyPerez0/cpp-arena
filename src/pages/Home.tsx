@@ -342,7 +342,7 @@ export default function Home() {
             <details>
               <summary>Do I need an account?</summary>
               <p>
-                No. Your progress is saved in your browser. To move it to another device, use a transfer link or a private GitHub Gist from <Link to="/profile">your
+                No. Your progress is saved in your browser. To move it to another device, use a transfer link or a secret GitHub Gist from <Link to="/profile">your
                 profile</Link>.
               </p>
             </details>

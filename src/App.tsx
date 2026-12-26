@@ -30,6 +30,7 @@ const routes = [
   { path: "/daily", page: lazyPage(() => import("./pages/Daily"), () => need("drills")) },
   { path: "/certificate", page: lazyPage(() => import("./pages/Certificate"), () => need("pro")) },
   { path: "/next", page: lazyPage(() => import("./pages/Next")) },
+  { path: "/terms", page: lazyPage(() => import("./pages/Terms")) },
   { path: "/playground", page: lazyPage(() => import("./pages/Playground")) },
   { path: "/topics", page: lazyPage(() => topicsPage().then((m) => ({ default: m.TopicIndex })), () => need("topics")) },
   { path: "/topics/:slug", page: lazyPage(() => topicsPage().then((m) => ({ default: m.TopicPage })), () => need("topics")) },
@@ -144,6 +145,7 @@ function Footer() {
               </a>
             </li>
             <li><Link to="/profile">Your progress</Link></li>
+            <li><Link to="/terms">Terms and privacy</Link></li>
           </FooterCol>
         </div>
         <ArenaFamily />

@@ -12,6 +12,8 @@ import { loadContent } from "./load-content.mjs";
 import YAML from "yaml";
 import { withSlash } from "../src/lib/trailing-slash.js";
 import { fullTitle, titles, SITE_NAME } from "../src/lib/page-titles.js";
+import { TERMS_LEAD, TERMS_UPDATED, termsText } from "../src/lib/terms.js";
+import { forwardPolicy, withPolicy } from "./csp.mjs";
 import { contentDates, day, isoTime } from "./content-dates.mjs";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -26,6 +28,7 @@ const NAME = SITE_NAME;
 const BRAND_MARK = `<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5C6BC0"/><stop offset="0.55" stop-color="#3F75B8"/><stop offset="1" stop-color="#00599C"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#bm)"/><rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="none" stroke="#fff" stroke-opacity="0.25"/><path d="M17.6 10.1a7.2 7.2 0 1 0 0 11.8" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><path d="M23.4 12.6v6.8M20 16h6.8" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`;
 const content = loadContent();
 const template = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
+if (!template.includes('http-equiv="Content-Security-Policy"')) throw new Error("dist/index.html has no Content-Security-Policy (vite.config.ts)");
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 /** A site page's address, ending in a slash like its canonical link (/learn/, not /learn, which redirects). */
@@ -199,7 +202,7 @@ page("/", {
 <h3>Do I need to install anything?</h3>
 <p>No. The first time you run code, your browser downloads the Clang compiler once and keeps it, so later visits load it from the cache. When your browser reports mobile data, it asks first.</p>
 <h3>Do I need an account?</h3>
-<p>No. Your progress is saved in your browser. To move it to another device, use a transfer link or a private GitHub Gist from your profile.</p>
+<p>No. Your progress is saved in your browser. To move it to another device, use a transfer link or a secret GitHub Gist from your profile.</p>
 <h3>Which compiler and language versions does it use?</h3>
 <p>Clang 20 compiled to WebAssembly. C code is compiled as C17 and C++ as C++20, with warnings on (<code>-Wall -Wextra</code>), and C++ exceptions work.</p>
 <h3>Can I learn on my phone, or without a connection?</h3>
@@ -591,6 +594,19 @@ page("/next", {
   ],
   body: `<h1>Where to go next</h1>${mdAt(content.next.body.replace(/\]\(\//g, "](" + BASE), 2)}`,
 });
+// Terms and privacy: the app's own text (src/pages/terms.md).
+const termsModified = dates.changed("src/pages/terms.md", "src/lib/terms.js");
+page("/terms", {
+  title: fullTitle(titles.terms()),
+  description: TERMS_LEAD,
+  modified: termsModified,
+  jsonld: [
+    { "@context": "https://schema.org", "@type": "WebPage", name: "Terms and privacy", description: TERMS_LEAD, url: pageUrl("/terms"), inLanguage: "en", isPartOf: website, ...datesLd(termsModified) },
+    breadcrumbs(["Terms and privacy", "/terms"]),
+  ],
+  body: `<h1>Terms and privacy</h1><p>${esc(TERMS_LEAD)}</p><p>Last updated: ${TERMS_UPDATED}.</p>
+${md(termsText(fs.readFileSync(path.join(ROOT, "src/pages/terms.md"), "utf8"), BASE))}`,
+});
 page("/certificate", { title: fullTitle(titles.certificate()), description: "Certificates for finishing the C/C++ Arena course and the Pro Track.", index: false, body: `<h1>Certificates</h1>` });
 
 page("/profile", { title: fullTitle(titles.profile()), description: "Your saved progress, ranks and settings.", index: false, body: `<h1>Profile</h1>` });
@@ -656,7 +672,7 @@ for (const m of content.modules) {
 <body><p>This lesson moved to <a href="${to}">${esc(s.title)}</a>.</p></body></html>\n`;
     const dir = path.join(DIST, "learn", m.id, String(n));
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "index.html"), html);
+    fs.writeFileSync(path.join(dir, "index.html"), withPolicy(html, forwardPolicy(html)));
     redirects++;
   }
 }

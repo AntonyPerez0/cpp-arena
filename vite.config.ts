@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { contentChunks } from "./scripts/vite-content-chunks.mjs";
+import { sitePolicy, withPolicy } from "./scripts/csp.mjs";
 
 // browsercc's Emscripten glue references its .wasm via new URL(..., import.meta.url),
 // which makes Vite copy 65 MB of wasm into /assets. We load the toolchain
@@ -19,7 +20,8 @@ function skipBrowserccWasm(): Plugin {
 
 // Cloudflare Web Analytics: privacy-friendly visit counts with no cookies. Only
 // added when CF_BEACON_TOKEN is set (the deploy workflow reads it from a
-// repository variable), so local builds and forks send nothing.
+// repository variable), so local builds and forks send nothing. Setting it makes "no analytics" on the
+// Terms and privacy page (src/pages/terms.md) untrue: change that text first.
 function cloudflareAnalytics(): Plugin {
   const token = process.env.CF_BEACON_TOKEN?.trim();
   return {
@@ -52,12 +54,25 @@ function preloadFonts(): Plugin {
   };
 }
 
+// Puts the Content-Security-Policy (scripts/csp.mjs) in index.html, and so in every pre-rendered page.
+// Last of the plugins, so it sees the finished page. Not on the dev server, whose pages have scripts of its own.
+function contentSecurityPolicy(): Plugin {
+  return {
+    name: "content-security-policy",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler: (html) => withPolicy(html, sitePolicy(html, { analytics: !!process.env.CF_BEACON_TOKEN?.trim() })),
+    },
+  };
+}
+
 // Pages live at real paths (/learn/c-hello/1) so search engines can index each
 // one, which needs an absolute base. The site is served from the root of its own
 // domain; CI sets BASE_PATH to /<repo>/ when publishing to a github.io project page.
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
-  plugins: [react(), contentChunks(fileURLToPath(new URL(".", import.meta.url))), skipBrowserccWasm(), cloudflareAnalytics(), preloadFonts()],
+  plugins: [react(), contentChunks(fileURLToPath(new URL(".", import.meta.url))), skipBrowserccWasm(), cloudflareAnalytics(), preloadFonts(), contentSecurityPolicy()],
   worker: { format: "es", plugins: () => [skipBrowserccWasm()] },
   build: {
     target: "es2022",
