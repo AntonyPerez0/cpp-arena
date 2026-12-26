@@ -977,7 +977,10 @@ await test("sync: a GitHub gist is created, loaded and merged (GitHub is mocked)
   });
   const pg = await ctx.newPage();
   await pg.goto(BASE + "profile/");
-  await pg.getByLabel("GitHub token with the gist permission").fill("not-a-real-token");
+  const field = pg.getByLabel("GitHub token with the gist permission");
+  const advice = await pg.locator("#" + (await field.getAttribute("aria-describedby"))).innerText();
+  if (!advice.startsWith("Don't turn on sync on a shared or public computer")) throw new Error("the token field's advice is: " + advice);
+  await field.fill("not-a-real-token");
   await pg.getByRole("button", { name: "Connect" }).click();
   await pg.getByText("Saved to your secret gist.").first().waitFor({ timeout: 15000 });
   await pg.waitForTimeout(300);
