@@ -54,7 +54,7 @@ From `printf` to professional C++. No backend, no account, works offline.
 | **Topics** | 52 short reference pages on the core ideas, each with a compiled and tested example, plus a "Where to go next" page of books, practice sites and projects. |
 | **Daily challenge, placement quiz and certificates** | One problem a day with a streak, a 16-question quiz that lets experienced learners skip ahead, and printable certificates for finishing the course and the Pro Track. |
 | **Comfort** | Light and dark themes, adjustable text size, a symbol bar for phone keyboards, "Report a problem" on every exercise, and a question before the compiler downloads on mobile data. |
-| **Your progress** | Saved in the browser. Move it between devices with a transfer link, a QR code, a private GitHub Gist or a file. |
+| **Your progress** | Saved in the browser. Move it between devices with a transfer link, a QR code, a secret GitHub Gist or a file. |
 
 Every feature is described in detail in [`docs/architecture.md`](docs/architecture.md).
 
@@ -156,6 +156,7 @@ npm run dev        # http://localhost:5173/
 | `npm run content` | Rebuilds the generated content from `content/**/*.yaml`, compiling and running everything with GCC and G++, then records the visualizations with gdb |
 | `npm run verify:wasm` | Cross-checks all content against the exact browser toolchain |
 | `npm run build` | Type-checks and builds `dist/`, with one pre-rendered page per route |
+| `npm run test:unit` | Tests compiler messages, links and the runner without a browser |
 | `npm run test:e2e` | Drives the real UI in headless Chromium, including axe accessibility scans and SEO checks |
 | `npm run check:pro` | Checks every Pro Track grader: the starter must fail and the reference solution must pass |
 
@@ -163,9 +164,10 @@ More on each script, and how to deploy your own copy to GitHub Pages, is in [`do
 
 ## Quality gates
 
-[`deploy.yml`](.github/workflows/deploy.yml) builds and tests every pull request and every push to `main`, and publishes to GitHub Pages only after the first two of these pass:
+[`deploy.yml`](.github/workflows/deploy.yml) builds and tests every pull request and every push to `main`, and publishes to GitHub Pages only after the first three of these pass:
 
 - **Content build**: every lesson solution, drill and project milestone compiles and runs with GCC and G++, and every expected output must match.
+- **Unit tests**: compiler messages, share links and the program runner, against hostile input.
 - **Browser tests**: the real UI in headless Chromium, with axe (WCAG 2.2 AA) on every page type in both themes and on interactive states.
 - **Lighthouse**, on pull requests: five key pages scored as a phone would, failing below 80 for performance or 95 for accessibility, best practices and SEO.
 - **Pro Track graders**, when `pro-track/` changes: the untouched starter must fail and the starter plus its solution must pass.
@@ -205,6 +207,10 @@ C/C++ Arena is one of four sites that teach a language the same way, free.
 ## Feedback
 
 Found a mistake in a lesson, or a program that behaves differently than it should? Every exercise on the site has a "Report a problem" link, or you can [open an issue](https://github.com/AntonyPerez0/cpp-arena/issues/new) here.
+
+## Terms and third-party licenses
+
+The rules for using the site and its privacy information are on the [Terms and privacy](https://cpparena.com/terms/) page. The software the site includes, with its licenses, is listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ## Credits
 

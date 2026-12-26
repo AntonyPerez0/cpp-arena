@@ -12,6 +12,7 @@ import { loadContent } from "./load-content.mjs";
 import { withSlash } from "../src/lib/trailing-slash.js";
 import { fullTitle, titles } from "../src/lib/page-titles.js";
 import { shownStdin } from "../src/grader/assemble.js";
+import { inlineHashes } from "./csp.mjs";
 
 const DIST = path.resolve("dist");
 const PORT = Number(process.env.E2E_PORT ?? 4789);
@@ -40,7 +41,7 @@ const server = http.createServer((req, res) => {
   res.writeHead(status, { "Content-Type": types[path.extname(f)] ?? "application/octet-stream" });
   fs.createReadStream(f).pipe(res);
 });
-await new Promise((r) => server.listen(PORT, r));
+await new Promise((r) => server.listen(PORT, "localhost", r));
 
 const exe = process.env.CHROMIUM_PATH || (fs.existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined);
 // Use full Chromium (the "chromium" channel), the build real browsers are based on. Playwright's
@@ -50,9 +51,12 @@ const browser = await chromium.launch(exe ? { executablePath: exe } : { channel:
 // Deathmatch, the daily pick and choice order use Math.random. Seed it in every page so a run is
 // repeatable: the same seed gives the same drills in the same order. E2E_SEED picks another sequence.
 const SEED = Number(process.env.E2E_SEED ?? 1);
+// Everything a page's Content-Security-Policy blocks in any of the tests; the last test expects none.
+const cspBlocked = [];
 const newContext = browser.newContext.bind(browser);
 browser.newContext = async (opts) => {
   const ctx = await newContext(opts);
+  ctx.on("console", (m) => /Content Security Policy/i.test(m.text()) && cspBlocked.push(`${m.page()?.url().split("#")[0]}: ${m.text()}`));
   await ctx.addInitScript((seed) => {
     let a = seed >>> 0;
     Math.random = () => {
@@ -100,6 +104,13 @@ const setEditor = async (code) => {
     if (!view) throw new Error("no editor view");
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: c } });
   }, code);
+};
+/** Replaces the program in another page's editor, in a language first picked there (if given). */
+const setEditorIn = async (pg, code, lang) => {
+  if (lang) await pg.getByLabel(lang).check();
+  await pg.locator(".cm-content").waitFor();
+  await pg.waitForTimeout(200); // switching languages makes a new editor
+  await pg.evaluate((c) => window.__cmView.dispatch({ changes: { from: 0, to: window.__cmView.state.doc.length, insert: c } }), code);
 };
 const check = async (label = /^Check/) => {
   await page.getByRole("button", { name: label }).first().click();
@@ -470,6 +481,120 @@ await test("playground: runs C and C++ with input, shows errors and crashes, and
   await ctx.close();
 });
 
+/** The link the Share button would make for this program. */
+const shareLink = async (program) => {
+  const packed = Buffer.from(await new Response(new Blob([typeof program === "string" ? program : JSON.stringify(program)]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+  return `${BASE}playground/#code=${packed.toString("base64url")}`;
+};
+const NOTICE = /You opened a shared program\. C\/C\+\+ Arena didn't write or check it, so read it before you run it/;
+
+await test("shared programs: text from the program never becomes HTML in the results", async () => {
+  const ctx = await browser.newContext({ serviceWorkers: "block" });
+  const pg = await ctx.newPage();
+  // Each marker sets a flag if it ever runs, and is an element if it's ever parsed as HTML.
+  const img = "<img class=injected src=x onerror=window.__ran=1>";
+  const call = (label) => `void f(void) __asm__("${label}");\nint main(void) { f(); }\n`;
+  for (const [lang, source, want] of [
+    ["c", `#include "a\`${img}\`b"\nint main(void) {}\n`, `a\`${img}\`b`],
+    ["cpp", `#include <a\`\`${img.replaceAll(">", "")}\`\`b>\nint main() {}\n`, `a\`\`${img.replaceAll(">", "")}\`\`b`],
+    ["c", `#include "\`</code></p>${img}"\nint main(void) {}\n`, `\`</code></p>${img}`],
+    ["c", '#include "a` [x](javascript:window.__ran=1) `b"\nint main(void) {}\n', "a` [x](javascript:window.__ran=1) `b"],
+    ["c", `#include "&lt;b&gt;"\nint main(void) {}\n`, "&lt;b&gt;"],
+    ["c", call(`a\`${img}\`b`), `a\`${img}\`b`],
+  ]) {
+    await pg.goto("about:blank");
+    await pg.goto(await shareLink({ lang, code: source, stdin: "" }));
+    await pg.locator(".shared-note", { hasText: NOTICE }).waitFor();
+    await pg.getByRole("button", { name: /^Run$/ }).click();
+    await pg.locator(".playground .banner", { hasText: "It didn't compile" }).waitFor({ timeout: 240000 });
+    const codes = await pg.locator(".diag-friendly code").allTextContents();
+    if (!codes.includes(want)) throw new Error(`the explanation doesn't show ${want} as code: ${JSON.stringify(codes)}`);
+    await pg.getByRole("button", { name: "Show full compiler output" }).click();
+    await pg.waitForTimeout(200);
+    const found = await pg.evaluate(() => ({ ran: window.__ran, made: [...document.querySelectorAll(".results *")].filter((e) => ["IMG", "A", "B", "SCRIPT", "IFRAME"].includes(e.tagName) || e.classList.contains("injected")).map((e) => e.outerHTML) }));
+    if (found.ran || found.made.length) throw new Error(`${want} became HTML: ${JSON.stringify(found)}`);
+  }
+  // Ordinary messages read as before, types and headers included.
+  await setEditorIn(pg, "#include <iostream>\n#include <vector>\nint main() { std::vector<int> v = 3 & 1 ? v : 2.5; const int k = 1; k = 2; return cuont; }\n", "C++ (C++20)");
+  await pg.getByRole("button", { name: /^Run$/ }).click();
+  await pg.locator(".diag-friendly", { hasText: "cuont hasn't been declared" }).waitFor({ timeout: 240000 });
+  await setEditorIn(pg, "#include <iostraem>\nint main() {}\n", "C++ (C++20)");
+  await pg.getByRole("button", { name: /^Run$/ }).click();
+  await pg.locator(".diag-friendly", { hasText: "There's no header called iostraem. Check the spelling (for example <stdio.h>, <iostream>)." }).waitFor({ timeout: 60000 });
+  await ctx.close();
+});
+
+await test("shared programs: the notice stays until the code is edited, and damaged or huge links say so", async () => {
+  const ctx = await browser.newContext({ serviceWorkers: "block", colorScheme: "dark" });
+  const pg = await ctx.newPage();
+  const note = pg.locator(".shared-note", { hasText: NOTICE });
+  await pg.goto(BASE + "playground/");
+  await pg.locator(".cm-content").waitFor();
+  if (await note.count()) throw new Error("the notice shows for the learner's own program");
+  await pg.goto("about:blank");
+  await pg.goto(await shareLink({ lang: "c", code: '#include <stdio.h>\nint main(void) { char w[9] = ""; scanf("%8s", w); printf("got %s\\n", w); }\n', stdin: "one" }));
+  await note.waitFor();
+  if (!(await note.isVisible())) throw new Error("the notice isn't visible");
+  if ((await note.getByRole("link", { name: "Terms and privacy" }).getAttribute("href")) !== `${BASE_PATH}terms/#shared`) throw new Error("the notice doesn't link to the terms");
+  const res = await new AxeBuilder({ page: pg }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
+  if (res.violations.length) throw new Error("axe: " + res.violations.map((v) => `${v.id} at ${v.nodes[0].target.join(" ")}`).join(", "));
+  // Editing the input, running it, another language and coming back later don't make it the learner's own program.
+  await pg.locator("#pg-stdin").fill("two");
+  await note.waitFor();
+  await pg.getByRole("button", { name: /^Run$/ }).click();
+  await pg.locator(".playground .console", { hasText: "got two" }).waitFor({ timeout: 240000 });
+  await note.waitFor();
+  await pg.getByLabel("C++ (C++20)").check();
+  await note.waitFor({ state: "detached" });
+  await pg.getByLabel("C (C17)").check();
+  await note.waitFor();
+  await pg.goto(BASE + "learn/");
+  await pg.goto(BASE + "playground/");
+  await note.waitFor();
+  // Editing the code does, also after a reload.
+  await pg.locator(".cm-content").click();
+  await pg.keyboard.type(" ");
+  await note.waitFor({ state: "detached" });
+  await pg.reload();
+  await pg.locator(".cm-content").waitFor();
+  if (await note.count()) throw new Error("the notice came back after the program was edited");
+  const mine = await pg.evaluate(() => localStorage.getItem("cpp-arena-playground"));
+  // Damaged links, one for another site's program, and one that unpacks to 200 MB: a message, and the learner's program stays.
+  for (const bad of [`${BASE}playground/#code=AAAA`, await shareLink({ lang: "java", code: "x" }), await shareLink("a".repeat(200_000_000))]) {
+    await pg.goto("about:blank");
+    await pg.goto(bad);
+    await pg.locator(".shared-note", { hasText: "That share link is damaged, so the program couldn't be loaded." }).waitFor({ timeout: 15000 });
+    if ((await pg.evaluate(() => localStorage.getItem("cpp-arena-playground"))) !== mine) throw new Error("a damaged link replaced the learner's program");
+  }
+  // A program too big to be opened from a link isn't made into one.
+  await setEditorIn(pg, "/*" + "0123456789abcdef".repeat(70_000) + "*/\nint main(void) {}\n");
+  await pg.getByRole("button", { name: "Share" }).click();
+  await pg.locator("p.small", { hasText: "too big to share as a link" }).waitFor();
+  if (await pg.getByLabel("Share link").count()) throw new Error("made a link anyway");
+  await ctx.close();
+});
+
+await test("the runner: programs that import other functions aren't started, and its worker has no network or storage", async () => {
+  const ctx = await browser.newContext({ serviceWorkers: "block" });
+  const pg = await ctx.newPage();
+  await pg.goto(await shareLink({ lang: "c", code: '__attribute__((import_module("env"), import_name("other"))) void other(void);\nint main(void) { other(); }\n', stdin: "" }));
+  await pg.getByRole("button", { name: /^Run$/ }).click();
+  await pg.locator(".t-note", { hasText: "The program wasn't started. It asks for a function this site doesn't provide" }).waitFor({ timeout: 240000 });
+  await pg.locator(".playground .console", { hasText: 'it needs "env.other", which isn\'t available here' }).waitFor();
+  const file = fs.readdirSync(path.join(DIST, "assets")).find((f) => /^runner\.worker-.*\.js$/.test(f));
+  const started = pg.waitForEvent("worker");
+  await pg.evaluate((url) => void (window.__runner = new Worker(url, { type: "module" })), `${BASE}assets/${file}`);
+  const worker = await started;
+  const left = await worker.evaluate(() =>
+    ["fetch", "XMLHttpRequest", "WebSocket", "WebSocketStream", "WebTransport", "EventSource", "importScripts", "FontFace", "fonts", "indexedDB", "caches", "webkitRequestFileSystem", "Worker", "SharedWorker", "BroadcastChannel", "navigator"].filter((name) => {
+      for (let o = self; o; o = Object.getPrototypeOf(o)) if (Object.getOwnPropertyDescriptor(o, name)?.get || Object.getOwnPropertyDescriptor(o, name)?.value !== undefined) return true;
+      return typeof self[name] !== "undefined";
+    }),
+  );
+  if (left.length) throw new Error("the runner's worker still has " + left.join(", "));
+  await ctx.close();
+});
+
 await test("mobile data: the compiler downloads only after asking, then stays saved", async () => {
   // A fresh browser (nothing cached) that reports mobile data, like Chrome on Android does.
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
@@ -791,6 +916,54 @@ await test("sync: a transfer link moves progress to a fresh browser", async () =
   await ctx.close();
 });
 
+await test("sync: code in a transfer link is dropped, and huge or damaged links are refused", async () => {
+  const pack = async (text) => Buffer.from(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer()).toString("base64url");
+  const ctx = await browser.newContext({ serviceWorkers: "block" });
+  const pg = await ctx.newPage();
+  const crafted = { version: 1, steps: { "c-hello-1": { done: true, hintsUsed: 0, code: "PLANTED", blanks: ["PLANTED"], parts: { 1: { done: true, hintsUsed: 0, code: "PLANTED" } } } }, projects: { calculator: { milestone: 1, completed: [0], code: "PLANTED" } } };
+  await pg.goto(`${BASE}profile/#transfer=${await pack(JSON.stringify(crafted))}`);
+  await pg.getByRole("button", { name: "Merge into this device" }).click();
+  await pg.getByText(/Merged/).waitFor();
+  await pg.waitForTimeout(300);
+  const saved = await pg.evaluate(() => localStorage.getItem("cpp-arena-v1"));
+  if (saved.includes("PLANTED")) throw new Error("the link's code was saved");
+  const s = JSON.parse(saved);
+  if (!s.steps["c-hello-1"].done || !s.steps["c-hello-1"].parts["1"].done || s.projects.calculator.completed.length !== 1) throw new Error("the link's progress was lost");
+  for (const bad of ["AAAA", await pack(JSON.stringify({ version: 1, steps: {}, x: "a".repeat(100_000_000) }))]) {
+    await pg.goto("about:blank");
+    await pg.goto(`${BASE}profile/#transfer=${bad}`);
+    await pg.getByText("That transfer link is damaged or incomplete.").waitFor({ timeout: 15000 });
+  }
+  await ctx.close();
+});
+
+await test("sync: a GitHub gist is created, loaded and merged (GitHub is mocked)", async () => {
+  const ctx = await browser.newContext({ serviceWorkers: "block" });
+  const seen = [];
+  const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*" };
+  const remote = JSON.stringify({ version: 1, steps: { "c-hello-2": { done: true, hintsUsed: 0 } } });
+  await ctx.route(/^https:\/\/(api\.github\.com|gist\.githubusercontent\.com)\//, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    seen.push(`${req.method()} ${url.host}${url.pathname}`);
+    const json = (body) => route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify(body) });
+    if (url.host !== "api.github.com") return route.fulfill({ status: 200, headers: cors, contentType: "text/plain", body: remote });
+    if (url.pathname === "/gists" && req.method() === "GET") return json([{ id: "g1", files: { "cpp-arena-progress.json": {} } }]);
+    if (req.method() === "GET") return json({ files: { "cpp-arena-progress.json": { truncated: true, raw_url: "https://gist.githubusercontent.com/raw/g1" } } });
+    return json({ id: "g1" });
+  });
+  const pg = await ctx.newPage();
+  await pg.goto(BASE + "profile/");
+  await pg.getByLabel("GitHub token with the gist permission").fill("not-a-real-token");
+  await pg.getByRole("button", { name: "Connect" }).click();
+  await pg.getByText("Saved to your secret gist.").first().waitFor({ timeout: 15000 });
+  await pg.waitForTimeout(300);
+  if (!(await pg.evaluate(() => JSON.parse(localStorage.getItem("cpp-arena-v1")).steps["c-hello-2"]?.done))) throw new Error("the gist's progress wasn't merged");
+  for (const want of ["GET api.github.com/gists/g1", "GET gist.githubusercontent.com/raw/g1", "PATCH api.github.com/gists/g1"]) if (!seen.includes(want)) throw new Error(`no ${want}: ${seen.join(", ")}`);
+  await ctx.close();
+});
+
 await test("certificate: appears when every step is done and its share link opens", async () => {
   const ctx = await browser.newContext({ serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] });
   const steps = Object.fromEntries(content.modules.flatMap((m) => m.steps.map((s) => [s.id, { done: true, hintsUsed: 0, clean: true, doneAt: Date.UTC(2026, 8, 1) }])));
@@ -866,7 +1039,7 @@ const apGo = async (route) => {
 };
 
 await test("accessibility: every page type passes axe (WCAG 2.2 AA)", async () => {
-  const routes = ["/", "/learn", L("c-hello", 1), L("c-memory", 7), L("c-files", 2), "/deathmatch", "/projects", "/projects/calculator", "/pro", "/pro/toolchain", "/pro/kvstore", "/profile", "/no-such-page", "/topics", "/topics/c-pointers", "/visualize", "/visualize/list-push", "/daily", "/placement", "/certificate"];
+  const routes = ["/", "/learn", L("c-hello", 1), L("c-memory", 7), L("c-files", 2), "/deathmatch", "/projects", "/projects/calculator", "/pro", "/pro/toolchain", "/pro/kvstore", "/profile", "/no-such-page", "/topics", "/topics/c-pointers", "/visualize", "/visualize/list-push", "/daily", "/placement", "/certificate", "/terms", "/playground"];
   const problems = [];
   for (const r of routes) {
     await apGo(r);
@@ -938,7 +1111,7 @@ await test("phone width: pages fit the screen and pass axe", async () => {
       localStorage.setItem("cpp-arena-v1", JSON.stringify({ version: 1, steps: {}, projects: {}, drills: {}, settings: { sound: false, unlockAll: true, topics: null, boss: false, keys: true } }));
   });
   const pp = await phone.newPage();
-  const routes = ["/", "/learn", L("c-pointers", 5), L("cpp-basics", 7), L("dsa-dp", 6), "/deathmatch", "/projects/calculator", "/pro/performance", "/topics/std-map", "/visualize/list-push", "/profile", "/next", "/topics/memory-ordering", "/playground"];
+  const routes = ["/", "/learn", L("c-pointers", 5), L("cpp-basics", 7), L("dsa-dp", 6), "/deathmatch", "/projects/calculator", "/pro/performance", "/topics/std-map", "/visualize/list-push", "/profile", "/next", "/topics/memory-ordering", "/playground", "/terms"];
   const problems = [];
   for (const r of routes) {
     await pp.goto(BASE + r.replace(/^\//, ""));
@@ -1138,6 +1311,89 @@ await test("Arena sites: the header button, the footer row and the phone menu li
   await ctx.close();
 });
 
+// ---------------------------------------------------------------- terms, licenses and the page policy
+await test("terms and privacy: linked from every page's footer, the same text in the HTML and the app, license files there", async () => {
+  for (const route of ["/", L("c-hello", 1), "/playground", "/profile", "/no-such-page"]) {
+    await go(route);
+    const link = page.locator("footer").getByRole("link", { name: "Terms and privacy" });
+    await link.waitFor();
+    if ((await link.getAttribute("href")) !== `${BASE_PATH}terms/`) throw new Error(`${route}'s footer links to ${await link.getAttribute("href")}`);
+  }
+  await page.locator("footer").getByRole("link", { name: "Terms and privacy" }).click();
+  await page.getByRole("heading", { name: "Terms and privacy", level: 1 }).waitFor();
+  const squash = (t) => t.replace(/\s+/g, " ").trim();
+  const app = squash(await page.locator("#main .md").innerText());
+  const html = await (await page.request.get(BASE + "terms/")).text();
+  const plain = await page.evaluate((h) => {
+    const main = new DOMParser().parseFromString(h, "text/html").querySelector("#main");
+    main.querySelectorAll("h1, h1 + p, h1 + p + p").forEach((e) => e.remove());
+    const host = document.createElement("div");
+    host.className = "md";
+    host.append(...main.childNodes);
+    document.body.append(host);
+    const text = host.innerText;
+    host.remove();
+    return text;
+  }, html);
+  if (squash(plain) !== app || app.length < 3000) throw new Error("the pre-rendered terms differ from the app's");
+  if (/\{SITE\}|@/.test(app)) throw new Error("the terms have an unfilled name or an email address");
+  const files = await page.locator('#main .md a[href*="/licenses/"]').evaluateAll((as) => as.map((a) => a.href));
+  const published = fs.readdirSync(path.join(DIST, "licenses"));
+  if (files.length !== published.length) throw new Error(`the page links ${files.length} license files, the site has ${published.length}`);
+  for (const f of files) {
+    const res = await page.request.get(f);
+    if (res.status() !== 200 || (await res.body()).length < 500) throw new Error(`${f}: HTTP ${res.status()}`);
+  }
+  const npm = await (await page.request.get(BASE + "licenses/npm-packages.txt")).text();
+  for (const name of ["react ", "marked ", "@codemirror/view ", "@fontsource-variable/inter ", "browsercc "]) if (!npm.includes("\n" + name)) throw new Error(name + "is missing from npm-packages.txt");
+  // A link to a section opens at that section.
+  await go("/terms/#privacy");
+  await page.waitForFunction(() => Math.abs(document.getElementById("privacy")?.getBoundingClientRect().top ?? 9999) < 200, null, { timeout: 5000 });
+  await apGo("/terms");
+  await axe("terms");
+});
+
+await test("security: every built page has a Content-Security-Policy that covers all its scripts", async () => {
+  const pages = fs.readdirSync(DIST, { recursive: true }).filter((f) => f.endsWith(".html"));
+  const noAnalytics = /no analytics/.test(fs.readFileSync("src/pages/terms.md", "utf8"));
+  if (pages.length < 700) throw new Error("only " + pages.length + " pages");
+  for (const f of pages) {
+    const html = fs.readFileSync(path.join(DIST, f), "utf8");
+    const policy = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1];
+    if (!policy) throw new Error(f + " has no policy");
+    if (html.indexOf("<script") < html.indexOf("Content-Security-Policy")) throw new Error(f + " has a script before its policy");
+    if (policy.includes("cloudflareinsights") && noAnalytics) throw new Error("this build has Cloudflare's analytics, but src/pages/terms.md says \"no analytics\": change the text, or unset CF_BEACON_TOKEN");
+    const scripts = policy.match(/script-src ([^;]+)/)[1].replace("https://static.cloudflareinsights.com", "");
+    if (/'unsafe-(inline|eval)'|\*|https?:/.test(scripts)) throw new Error(`${f} allows ${scripts}`);
+    for (const h of inlineHashes(html)) if (!scripts.includes(h)) throw new Error(`${f} doesn't allow its own inline script`);
+    if (/<[a-z][^>]*\son[a-z]+=/i.test(html.replace(/<(script|pre|code)\b[\s\S]*?<\/\1>/g, ""))) throw new Error(f + " has an inline event handler, which the policy blocks");
+  }
+});
+
+await test("security: the policy stops scripts and requests it doesn't allow", async () => {
+  const ctx = await browser.newContext({ serviceWorkers: "block" });
+  const pg = await ctx.newPage();
+  await pg.goto(BASE + "learn/");
+  const before = cspBlocked.length;
+  const r = await pg.evaluate(async () => {
+    const blocked = [];
+    document.addEventListener("securitypolicyviolation", (e) => blocked.push(e.effectiveDirective));
+    const box = document.createElement("div");
+    document.body.append(box);
+    box.innerHTML = "<img src='data:,' onerror='window.__ran = 1'>";
+    const s = document.createElement("script");
+    s.textContent = "window.__ran = 2";
+    document.body.append(s);
+    await fetch("https://example.com/").catch(() => {});
+    await new Promise((done) => setTimeout(done, 300));
+    return { ran: window.__ran, blocked };
+  });
+  if (r.ran || !["script-src-attr", "script-src-elem", "connect-src"].every((d) => r.blocked.includes(d))) throw new Error(JSON.stringify(r));
+  if (cspBlocked.length === before) throw new Error("the last test of this file wouldn't notice a blocked script");
+  cspBlocked.length = before; // these were on purpose
+  await ctx.close();
+});
+
 // ---------------------------------------------------------------- SEO
 /** The structured data in a pre-rendered page. */
 const jsonld = async (route) => {
@@ -1167,7 +1423,7 @@ await test("SEO: real URLs, per-page metadata, sitemap and old hash links", asyn
   const sitemap = await get("sitemap.xml");
   const urls = (sitemap.match(/<loc>/g) ?? []).length;
   if (urls < 380) throw new Error("sitemap has only " + urls + " URLs");
-  for (const p of ["/topics/c-pointers/", "/visualize/list-push/", "/daily/", "/placement/", "/next/", "/playground/"]) if (!sitemap.includes(p)) throw new Error("sitemap is missing " + p);
+  for (const p of ["/topics/c-pointers/", "/visualize/list-push/", "/daily/", "/placement/", "/next/", "/playground/", "/terms/"]) if (!sitemap.includes(p)) throw new Error("sitemap is missing " + p);
   const topicHtml = await get("topics/c-pointers/");
   if (!/"@type":"TechArticle"/.test(topicHtml) || !/<h1>Pointers in C explained<\/h1>/.test(topicHtml)) throw new Error("topic page is not pre-rendered");
   const manifest = await page.request.get(BASE + "manifest.webmanifest");
@@ -1292,7 +1548,7 @@ await test("SEO: titles fit in search results and the app keeps the pre-rendered
   if (long.length) throw new Error(`${long.length} titles over 60 characters:\n  ${long.slice(0, 10).join("\n  ")}`);
   const ctx = await browser.newContext({ serviceWorkers: "block" });
   const pg = await ctx.newPage();
-  const routes = ["/", "/learn", "/learn/c-hello", L("c-pointers", 2), "/deathmatch", "/daily", "/placement", "/playground", "/next", "/projects", "/projects/calculator", "/pro", "/pro/toolchain", "/topics", "/topics/c-hello-world", "/visualize", "/visualize/variables"];
+  const routes = ["/", "/learn", "/learn/c-hello", L("c-pointers", 2), "/deathmatch", "/daily", "/placement", "/playground", "/next", "/terms", "/projects", "/projects/calculator", "/pro", "/pro/toolchain", "/topics", "/topics/c-hello-world", "/visualize", "/visualize/variables"];
   for (const route of routes) {
     const url = BASE + (route === "/" ? "" : route.slice(1) + "/");
     const raw = unesc((await (await pg.request.get(url)).text()).match(/<title>(.*?)<\/title>/)[1]);
@@ -1414,6 +1670,10 @@ await test("trailing slashes: the running app links with the slash and fixes add
   await pg.waitForURL(new RegExp(`${L("c-hello", 2)}/$`));
   await pg.getByRole("heading", { name: content.modules.find((m) => m.id === "c-hello").steps[1].title, level: 1 }).waitFor();
   await ctx.close();
+});
+
+await test("security: no page broke its Content-Security-Policy during any of these tests", () => {
+  if (cspBlocked.length) throw new Error([...new Set(cspBlocked)].slice(0, 5).join("\n"));
 });
 
 await a11yCtx.close();
