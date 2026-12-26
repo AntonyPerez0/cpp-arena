@@ -531,6 +531,7 @@ await test("shared programs: the notice stays until the code is edited, and dama
   await pg.goto(BASE + "playground/");
   await pg.locator(".cm-content").waitFor();
   if (await note.count()) throw new Error("the notice shows for the learner's own program");
+  await setEditorIn(pg, "int main(void) { return 0; } // my own program\n", "C (C17)");
   await pg.goto("about:blank");
   await pg.goto(await shareLink({ lang: "c", code: '#include <stdio.h>\nint main(void) { char w[9] = ""; scanf("%8s", w); printf("got %s\\n", w); }\n', stdin: "one" }));
   await note.waitFor();
@@ -538,7 +539,7 @@ await test("shared programs: the notice stays until the code is edited, and dama
   if ((await note.getByRole("link", { name: "Terms and privacy" }).getAttribute("href")) !== `${BASE_PATH}terms/#shared`) throw new Error("the notice doesn't link to the terms");
   const res = await new AxeBuilder({ page: pg }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
   if (res.violations.length) throw new Error("axe: " + res.violations.map((v) => `${v.id} at ${v.nodes[0].target.join(" ")}`).join(", "));
-  // Editing the input, running it, another language and coming back later don't make it the learner's own program.
+  // Editing the input, running it, another language and reloading the link don't make it the learner's own program.
   await pg.locator("#pg-stdin").fill("two");
   await note.waitFor();
   await pg.getByRole("button", { name: /^Run$/ }).click();
@@ -548,9 +549,14 @@ await test("shared programs: the notice stays until the code is edited, and dama
   await note.waitFor({ state: "detached" });
   await pg.getByLabel("C (C17)").check();
   await note.waitFor();
-  await pg.goto(BASE + "learn/");
-  await pg.goto(BASE + "playground/");
+  await pg.reload();
   await note.waitFor();
+  // The learner's own program is still there without the link.
+  const own = await ctx.newPage();
+  await own.goto(BASE + "playground/");
+  await own.locator(".cm-content", { hasText: "my own program" }).waitFor();
+  if (await own.locator(".shared-note").count()) throw new Error("the shared program replaced the learner's own");
+  await own.close();
   // Editing the code does, also after a reload.
   await pg.locator(".cm-content").click();
   await pg.keyboard.type(" ");
@@ -558,6 +564,7 @@ await test("shared programs: the notice stays until the code is edited, and dama
   await pg.reload();
   await pg.locator(".cm-content").waitFor();
   if (await note.count()) throw new Error("the notice came back after the program was edited");
+  if (/my own program/.test(await pg.locator(".cm-content").innerText())) throw new Error("the edited program wasn't saved");
   const mine = await pg.evaluate(() => localStorage.getItem("cpp-arena-playground"));
   // Damaged links, one for another site's program, and one that unpacks to 200 MB: a message, and the learner's program stays.
   for (const bad of [`${BASE}playground/#code=AAAA`, await shareLink({ lang: "java", code: "x" }), await shareLink("a".repeat(200_000_000))]) {

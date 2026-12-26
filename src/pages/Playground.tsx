@@ -16,7 +16,7 @@ type Saved = {
   c: string;
   cpp: string;
   stdin: string;
-  /** Programs that came from a share link and haven't been edited since. Saved too, so the notice survives leaving the page. */
+  /** Programs that came from a share link and haven't been edited since. Never saved (see save). */
   fromLink?: Partial<Record<Lang, boolean>>;
 };
 
@@ -55,7 +55,12 @@ function load(): Saved {
   }
 }
 
-function save(s: Saved) {
+/** Saves the learner's own programs. One from a link isn't saved: theirs stays as it was until they edit it. */
+function save({ fromLink, ...s }: Saved) {
+  if (fromLink?.c || fromLink?.cpp) {
+    const own = load();
+    s = { lang: own.lang, stdin: own.stdin, c: fromLink.c ? own.c : s.c, cpp: fromLink.cpp ? own.cpp : s.cpp };
+  }
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch {
@@ -88,7 +93,10 @@ export default function Playground() {
     });
   /** The program changed: from here on it's the learner's own, whoever wrote the first version. */
   const setCode = (v: string) => {
-    if (v !== code) update({ [state.lang]: v, fromLink: { ...state.fromLink, [state.lang]: false } });
+    if (v === code) return;
+    // The address stops naming the shared program, so a reload doesn't bring it back over this one.
+    if (state.fromLink?.[state.lang] && location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+    update({ [state.lang]: v, fromLink: { ...state.fromLink, [state.lang]: false } });
   };
 
   // A shared link carries the program in the address: #code=<packed JSON>.
@@ -100,11 +108,7 @@ export default function Playground() {
         const p = JSON.parse(json);
         const lang: Lang = p.lang;
         if (lang !== "c" && lang !== "cpp") throw new Error("not a program");
-        setState((s) => {
-          const next = { ...s, [lang]: String(p.code ?? ""), lang, stdin: String(p.stdin ?? ""), fromLink: { ...s.fromLink, [lang]: true } };
-          save(next);
-          return next;
-        });
+        setState((s) => ({ ...s, [lang]: String(p.code ?? ""), lang, stdin: String(p.stdin ?? ""), fromLink: { ...s.fromLink, [lang]: true } }));
         setResult(null);
         setStatus("Loaded a shared program. C/C++ Arena didn't write or check it.");
       })
@@ -209,7 +213,7 @@ export default function Playground() {
           <p className="shared-note" id="pg-shared">
             <Info className="icon" aria-hidden="true" />
             <span>
-              You opened a shared program. C/C++ Arena didn't write or check it, so read it before you run it, and don't type passwords or personal details into it.{" "}
+              You opened a shared program. C/C++ Arena didn't write or check it, so read it before you run it, and don't type passwords or personal details into it. Your own saved program is kept until you edit this one.{" "}
               <Link to="/terms#shared">Terms and privacy</Link>
             </span>
           </p>
