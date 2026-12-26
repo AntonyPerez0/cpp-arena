@@ -1,8 +1,8 @@
 // Moving progress between devices without a server:
 //  - a transfer link (progress compressed into the address, also shown as a QR code)
-//  - an optional private GitHub Gist, using a token the learner creates
+//  - an optional secret (unlisted) GitHub Gist, using a token the learner creates
 import { exportProgress, getState, mergeStates, parseProgress, subscribe, update, type State } from "../state/store";
-import { fromB64url, pipe, toB64url } from "./pack";
+import { MAX_TRANSFER_BYTES, packText, unpackText } from "./pack";
 
 // ------------------------------------------------------------ transfer link
 
@@ -20,14 +20,16 @@ function slim(s: State): State {
 }
 
 export async function makeTransferLink(): Promise<string> {
-  const json = new TextEncoder().encode(JSON.stringify(slim(getState())));
-  const packed = await pipe(json, new CompressionStream("deflate-raw"));
-  return `${location.origin}${import.meta.env.BASE_URL}profile/#transfer=${toB64url(packed)}`;
+  const packed = await packText(JSON.stringify(slim(getState())), MAX_TRANSFER_BYTES);
+  return `${location.origin}${import.meta.env.BASE_URL}profile/#transfer=${packed}`;
 }
 
-export async function readTransfer(code: string): Promise<State> {
-  const bytes = await pipe(fromB64url(code), new DecompressionStream("deflate-raw"));
-  return parseProgress(new TextDecoder().decode(bytes));
+/**
+ * The progress in a transfer link. Links made here never carry code, so any code in one was put
+ * there by someone else: it's dropped, instead of ending up in this browser's lessons and projects.
+ */
+export async function readTransfer(packed: string): Promise<State> {
+  return slim(parseProgress(await unpackText(packed, MAX_TRANSFER_BYTES)));
 }
 
 /** A QR code as SVG markup, or null when the link is too long to fit in one. */
@@ -111,7 +113,7 @@ export async function loadFromGist(): Promise<boolean> {
   return true;
 }
 
-/** Upload this browser's progress to the private gist (creating it the first time). */
+/** Upload this browser's progress to the secret gist (creating it the first time). */
 export async function saveToGist(): Promise<void> {
   const c = gistConfig();
   if (!c) throw new Error("Add a GitHub token first.");
