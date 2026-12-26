@@ -198,7 +198,7 @@ page("/", {
 <ol>${phases.map((ph) => `<li>${esc(ph.name)}: ${ph.modules.length} ${ph.modules.length === 1 ? "module" : "modules"}, ${ph.modules.reduce((a, m) => a + m.steps.length, 0)} lessons</li>`).join("")}</ol>
 <h2>Frequently asked questions</h2>
 <h3>Is it really free?</h3>
-<p>Yes. Every lesson, drill and project, and the whole Pro Track, is free. The site is open source, and the code is on GitHub.</p>
+<p>Yes. Every lesson, drill and project, and the whole Pro Track, is free. The site's code is open source under the MIT license, on GitHub.</p>
 <h3>Do I need to install anything?</h3>
 <p>No. The first time you run code, your browser downloads the Clang compiler once and keeps it, so later visits load it from the cache. When your browser reports mobile data, it asks first.</p>
 <h3>Do I need an account?</h3>
