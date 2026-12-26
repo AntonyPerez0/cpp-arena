@@ -1428,7 +1428,7 @@ steps:
       };
     forbid:
       - pattern: "class\\s+Squad\\s*:"
-        message: "Don't inherit here. A squad *has* members; keep them in the private vector."
+        message: "Don't inherit here. A squad has members; keep them in the private vector."
     harness: |
       int main() {
           Squad s;

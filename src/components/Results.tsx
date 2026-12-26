@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, CircleCheck, CircleX, X } from "lucide-react";
 import type { GradeResult } from "../grader/grade";
 import type { Diagnostic } from "../grader/friendly";
-import { InlineMd } from "./Markdown";
+import CodeText from "./CodeText";
 
 export function DiagnosticList({ diagnostics, raw }: { diagnostics: Diagnostic[]; raw: string }) {
   const [showRaw, setShowRaw] = useState(false);
@@ -19,7 +19,7 @@ export function DiagnosticList({ diagnostics, raw }: { diagnostics: Diagnostic[]
           <code className="diag-msg">{d.message}</code>
           {d.friendly && (
             <p className="diag-friendly">
-              <InlineMd text={d.friendly} />
+              <CodeText text={d.friendly} />
             </p>
           )}
           {d.inTests && (
@@ -64,7 +64,7 @@ export default function Results({ result, attempt }: { result: GradeResult; atte
         <ul className="rules">
           {result.ruleProblems.map((p, i) => (
             <li key={i}>
-              <InlineMd text={p} />
+              <CodeText text={p} />
             </li>
           ))}
         </ul>
