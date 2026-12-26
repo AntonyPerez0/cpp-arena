@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 import { Link } from "../lib/router";
 import { pro } from "../content";
 import { useStore } from "../state/store";
+import { REPO_URL } from "../lib/site";
 import { titles, useTitle } from "../lib/title";
 
 export const STARTER_FILE = "pro/cpp-arena-pro.tar.gz";
@@ -73,8 +74,8 @@ export default function Pro() {
             On the repository's page, tap <b>Code</b>, then the <b>Codespaces</b> tab, then <b>Create codespace on main</b>.
           </li>
           <li>
-            When the editor opens, paste this into its <b>terminal</b> and press Enter. It downloads the starter, installs the tools and pushes
-            everything to your repository:
+            When the editor opens, paste this into its <b>terminal</b> and press Enter. It downloads the starter, installs the tools (its script{" "}
+            <code>tools/setup.sh</code> uses <code>sudo</code> to install packages) and pushes everything to your repository:
             <CopyBox text={importCommand()} />
           </li>
           <li>
@@ -84,7 +85,11 @@ export default function Pro() {
         </ol>
         <p className="muted small">
           Prefer your own Linux or macOS machine? <a href={starterUrl()}>Download the starter</a>, extract it into a new Git repository, run{" "}
-          <code>bash tools/setup.sh</code> (Ubuntu/Debian), and push it to GitHub.
+          <code>bash tools/setup.sh</code> (Ubuntu/Debian; it uses <code>sudo</code> to install packages with <code>apt-get</code>, and you can{" "}
+          <a href={`${REPO_URL}/blob/main/pro-track/starter/tools/setup.sh`} target="_blank" rel="noopener noreferrer">
+            read it first<span className="visually-hidden"> (opens in a new tab)</span>
+          </a>
+          ), and push it to GitHub.
         </p>
       </section>
 
