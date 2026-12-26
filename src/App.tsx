@@ -150,7 +150,7 @@ function Footer() {
         </div>
         <ArenaFamily />
         <div className="footer-bottom">
-          <p>© {new Date().getFullYear()} C/C++ Arena. Free and open source.</p>
+          <p>© {new Date().getFullYear()} C/C++ Arena. Free, with open-source code.</p>
           <p>Your progress stays in your browser unless you choose to sync it.</p>
         </div>
       </div>

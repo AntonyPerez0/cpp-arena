@@ -35,6 +35,8 @@ If you see a link or program that breaks these rules, or something here that you
 
 <h2 id="licenses">Licenses</h2>
 
+{SITE}'s own code is under the [MIT license](https://github.com/AntonyPerez0/cpp-arena/blob/main/LICENSE). The lessons are not: they are © 2026 Antony Perez, all rights reserved. You are free to learn from them here, and the code you write yourself is yours.
+
 These terms don't take away any rights that the licenses below give you.
 
 {SITE} uses other people's open-source software, which keeps its own licenses:
