@@ -66,7 +66,7 @@ No account, no ads, no analytics.
 
 **Report a problem.** On an exercise, this link opens GitHub with the exercise, your code, your last result and your browser's name and version filled in. GitHub receives them when you open the link, and what you submit there is public.
 
-**Email.** If you email {EMAIL}, the author receives your address and what you write. Cloudflare forwards the message to the author's inbox. What you send is used only to answer you and deal with your report, and you can ask for it to be deleted.
+**Email.** If you email {EMAIL}, the author receives your address and what you write. Cloudflare forwards the message to the author's inbox. What you send is used only to answer you and deal with your report. The legal basis is the author's legitimate interest in running the site safely and answering people. Emails are deleted within 12 months after the matter is closed, unless the law or an ongoing dispute requires keeping them longer. You can ask to see or delete your emails at any time. If you live in the EU, the EEA or the UK, you can also complain to your data protection authority.
 
 {SITE} isn't aimed at children under 13 and doesn't ask for personal details. The name on a certificate is optional and stays in your browser unless you share it or turn on GitHub sync.
 
