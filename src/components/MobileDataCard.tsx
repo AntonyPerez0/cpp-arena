@@ -34,7 +34,7 @@ const INTENT = ["pointerdown", "keydown", "input"] as const;
  * - already saved in this browser: it starts once the page is idle (no download);
  * - on mobile data: nothing starts; returns true so the page asks first (show <MobileDataCard>);
  * - otherwise the download (about 27 MB) starts when the learner first types or clicks in `area`.
- * Pressing Run or Check always starts it too (compileAndRun), and offline use is unaffected:
+ * Pressing Run or Check always starts it too (compileAndRun, once the terms are accepted), and offline use is unaffected:
  * the compiler worker saves the toolchain in Cache Storage once it's been downloaded.
  */
 export function useCompilerAutoload(lang: "c" | "cpp", area: RefObject<HTMLElement | null>) {

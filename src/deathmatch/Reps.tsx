@@ -11,6 +11,7 @@ import Markdown, { InlineMd } from "../components/Markdown";
 import SymbolBar from "../components/SymbolBar";
 import ReportLink from "../components/ReportLink";
 import { grade, type GradeResult } from "../grader/grade";
+import { useRun } from "../lib/useRun";
 
 // ------------------------------------------------------------------ one rep
 export function Rep({ drill, onAnswer }: { drill: Drill; onAnswer: (given: string, ok: boolean) => void }) {
@@ -200,15 +201,11 @@ function CompilesRep({ drill, onAnswer }: { drill: Drill; onAnswer: (g: string, 
 function BossRep({ drill, onAnswer }: { drill: Drill; onAnswer: (g: string, ok: boolean) => void }) {
   const ex = drill.exercise!;
   const [code, setCode] = useState(ex.seed);
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useRun();
   const [result, setResult] = useState<GradeResult | null>(null);
   const [shots, setShots] = useState(3);
-  const busyRef = useRef(false);
-  const fire = async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    try {
+  const fire = () =>
+    run(async () => {
       const r = await grade(ex, code);
       setResult(r);
       if (r.status === "pass") onAnswer("pass", true);
@@ -217,11 +214,7 @@ function BossRep({ drill, onAnswer }: { drill: Drill; onAnswer: (g: string, ok: 
         setShots(left);
         if (left <= 0) onAnswer(code, false);
       }
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  };
+    });
   return (
     <>
       <div className="boss-banner">

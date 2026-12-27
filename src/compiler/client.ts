@@ -1,4 +1,5 @@
 // Main-thread API for compiling and running C/C++ code.
+import { requireAgreement } from "../lib/agreement";
 import { CACHE_PREFIX, fetchManifest, type Manifest } from "./manifest";
 
 export type Lang = "c" | "cpp";
@@ -169,7 +170,14 @@ function runAll(wasm: Uint8Array, inputs: RunInput[], timeoutMs: number): Promis
   });
 }
 
+/**
+ * Compiles a program and runs it on every input. Every run of a visitor's program goes through here,
+ * so this is where the terms are enforced: until they're accepted nothing is compiled or started,
+ * and if the visitor says no it rejects with RunCancelled (src/lib/agreement.ts), which callers
+ * treat as "nothing happened". Components start runs with useRun (src/lib/useRun.ts), which does.
+ */
 export async function compileAndRun(source: string, lang: Lang, inputs: RunInput[], timeoutMs = 3000): Promise<CompileRunResult> {
+  await requireAgreement();
   const c = await compile(source, lang);
   if (!c.ok || !c.wasm) {
     return { compiled: false, diagnostics: c.diagnostics, internalError: c.internal, compileMs: c.ms, runs: [] };

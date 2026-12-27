@@ -18,9 +18,11 @@ Other scripts:
 | `npm run content` | Rebuilds `src/generated/content.json` from `content/**/*.yaml`, compiling and running everything with GCC/G++, then records the visualizations with gdb (`scripts/build-visuals.mjs`) |
 | `npm run verify:wasm` | Cross-checks all content against the exact browser toolchain (browsercc Clang in Node) |
 | `npm run build` | Type-checks and builds `dist/`, one pre-rendered page per route and the license texts included |
-| `npm run test:unit` | Tests the code that handles text and programs from outside (compiler messages, links, the runner) without a browser. Needs Node 22.18 or later |
+| `npm run test:unit` | Tests the code that handles text and programs from outside (compiler messages, links, the runner) and the agreement before the first run, without a browser. Needs Node 22.18 or later |
 | `npm run test:e2e` | Serves `dist/` and drives the real UI in headless Chromium, including axe accessibility scans (WCAG 2.2 AA) of every page type and SEO checks |
 | `npm run check:pro` | Checks every Pro Track grader: the starter must fail and the reference solution must pass (needs the tools from `pro-track/starter/tools/setup.sh`) |
+
+The browser tests start with the terms already accepted, so running code doesn't open the [dialog](architecture.md#how-it-works) that asks for them. A test that needs a new visitor passes `agreed: false` to `browser.newContext`; the "agreement" tests do.
 
 ## Deploy to GitHub Pages
 

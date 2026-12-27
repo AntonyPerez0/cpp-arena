@@ -3,6 +3,7 @@ import { Lightbulb, Play } from "lucide-react";
 import type { Exercise } from "../content/types";
 import { grade, runOnly, type GradeResult } from "../grader/grade";
 import { fillTemplate, parseTemplate } from "../grader/assemble.js";
+import { useRun } from "../lib/useRun";
 import CodeEditor from "./CodeEditor";
 import FillCode from "./FillCode";
 import Results, { DiagnosticList } from "./Results";
@@ -43,7 +44,7 @@ export default function Workbench({ ex, initialCode, initialBlanks, hintsUsed, o
   const blankCount = isFill ? parseTemplate(ex.seed).blanks.length : 0;
   const [code, setCode] = useState(initialCode ?? ex.seed);
   const [blanks, setBlanks] = useState<string[]>(initialBlanks ?? Array(blankCount).fill(""));
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useRun();
   const [result, setResult] = useState<GradeResult | null>(null);
   const [attempts, setAttempts] = useState(0);
   const [showSolution, setShowSolution] = useState(false);
@@ -52,7 +53,6 @@ export default function Workbench({ ex, initialCode, initialBlanks, hintsUsed, o
   const [freeRun, setFreeRun] = useState<Awaited<ReturnType<typeof runOnly>> | null>(null);
   const [showConsole, setShowConsole] = useState(false);
   const compiler = useCompilerStatus();
-  const busyRef = useRef(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
   // The compiler loads once the learner starts on the exercise (or at once if it's already saved);
@@ -61,37 +61,24 @@ export default function Workbench({ ex, initialCode, initialBlanks, hintsUsed, o
 
   const source = isFill ? fillTemplate(ex.seed, blanks) : code;
 
-  const check = useCallback(async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    setFreeRun(null);
-    try {
-      const r = await grade(ex, source);
-      setResult(r);
-      // The editor fills the screen on desktop, so bring the results into view.
-      requestAnimationFrame(() =>
-        boxRef.current?.querySelector(".results")?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }),
-      );
-      setAttempts((a) => a + 1);
-      if (r.status === "pass") onPass({ hintsUsed, sawSolution });
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  }, [ex, source, onPass, hintsUsed, sawSolution]);
+  const check = useCallback(
+    () =>
+      run(async () => {
+        setFreeRun(null);
+        const r = await grade(ex, source);
+        setResult(r);
+        // The editor fills the screen on desktop, so bring the results into view.
+        requestAnimationFrame(() =>
+          boxRef.current?.querySelector(".results")?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }),
+        );
+        setAttempts((a) => a + 1);
+        if (r.status === "pass") onPass({ hintsUsed, sawSolution });
+      }),
+    [run, ex, source, onPass, hintsUsed, sawSolution],
+  );
 
-  const runFree = async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    try {
-      setFreeRun(await runOnly(ex.lang, source, stdin, { files: ex.tests[0]?.files, args: ex.tests[0]?.args }));
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  };
+  const runFree = () =>
+    run(async () => setFreeRun(await runOnly(ex.lang, source, stdin, { files: ex.tests[0]?.files, args: ex.tests[0]?.args })));
 
   const reset = () => {
     if (!confirm("Reset this exercise to its starting code?")) return;

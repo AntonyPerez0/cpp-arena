@@ -749,6 +749,14 @@ select, input[type="text"], input[type="url"], input[type="password"], input[typ
 .shared-note .icon { flex: none; margin-top: 0.2rem; }
 .shared-note a { color: inherit; }
 
+/* The question before the first run (components/AgreementDialog.tsx). The backdrop has its own color: it can't see the theme's in every browser. */
+.agree { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; margin: auto; padding: 1.4rem 1.5rem; background: var(--panel); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.agree::backdrop { background: rgb(0 0 0 / 0.6); }
+.agree ul { margin: 0; padding-left: 1.2rem; color: var(--text2); }
+.agree li + li { margin-top: 0.4rem; }
+.agree p { margin: 1rem 0; }
+.agree-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+
 /* ---------- responsive */
 @media (max-width: 1100px) {
   .viz-grid { grid-template-columns: minmax(0, 1fr); }

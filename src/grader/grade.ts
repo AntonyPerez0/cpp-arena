@@ -46,6 +46,7 @@ export function describeRun(r: RunResult | undefined): string | undefined {
   return undefined;
 }
 
+/** Runs the exercise's tests. Like runOnly, rejects with RunCancelled if the terms aren't accepted (see compileAndRun). */
 export async function grade(ex: Exercise, code: string): Promise<GradeResult> {
   const userLines = code.split("\n").length;
   const ruleProblems = checkRules(code, ex.require, ex.forbid);

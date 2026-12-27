@@ -1,4 +1,4 @@
-{SITE} is a free learning site run by one person, Antony Perez. By using it you agree to these terms. If you don't agree with them, please don't use the site.
+{SITE} is a free learning site run by one person, Antony Perez. By using it you agree to these terms. Before your first run of code here, the site also asks you to accept them. If you don't agree with them, please don't use the site.
 
 <h2 id="rules">Use it lawfully</h2>
 
@@ -56,7 +56,7 @@ These terms don't take away any rights that the licenses below give you.
 
 No account, no ads, no analytics.
 
-**In this browser.** Your progress, settings, code, and the name and repository address you type for a certificate, are saved in this browser's storage. The compiler and the site's own files are kept in the browser's cache, so they work offline. Clearing the browser's data for this site deletes all of it.
+**In this browser.** Your progress, settings, code, the name and repository address you type for a certificate, and whether you accepted the terms, and when, are saved in this browser's storage. The compiler and the site's own files are kept in the browser's cache, so they work offline. Clearing the browser's data for this site deletes all of it.
 
 **What you choose to share.** Share links, transfer links, QR codes and certificate links carry their data inside the link, after the # sign. Browsers don't send that part to the site, but anyone who has the link can read it. A certificate link has the name on the certificate in it, and a Pro Track one also has your repository's address if you gave it. Transfer links and progress files include both, and a progress file also has the code saved in your lessons and projects.
 
