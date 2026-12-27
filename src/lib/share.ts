@@ -1,6 +1,7 @@
 // Share cards: a 1200x630 image (the size social sites use for previews) drawn
 // on a canvas, shared with the phone's share sheet or downloaded.
-export type Card = { kicker: string; title: string; lines: string[]; file: string };
+/** `note` is small print above the site's address, for what must stay with the image. */
+export type Card = { kicker: string; title: string; lines: string[]; note?: string; file: string };
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[] {
   const words = text.split(" ");
@@ -55,16 +56,22 @@ export async function drawCard(card: Card): Promise<Blob> {
   ctx.font = `700 40px ${font}`;
   ctx.fillText("C/C++ Arena", 166, 118);
 
+  // A note needs room below the lines, so everything between the logo and the address moves up.
+  const top = card.note ? 188 : 240;
   ctx.fillStyle = "#8AB4E8";
   ctx.font = `700 28px ${font}`;
-  ctx.fillText(card.kicker.toUpperCase(), 80, 240);
+  ctx.fillText(card.kicker.toUpperCase(), 80, top);
   ctx.fillStyle = "#fafafa";
   ctx.font = `750 68px ${font}`;
   const titleLines = wrap(ctx, card.title, 1040).slice(0, 2);
-  titleLines.forEach((l, i) => ctx.fillText(l, 80, 320 + i * 78));
+  titleLines.forEach((l, i) => ctx.fillText(l, 80, top + 80 + i * 78));
   ctx.fillStyle = "#d4d4d8";
   ctx.font = `500 32px ${font}`;
-  card.lines.slice(0, 2).forEach((l, i) => ctx.fillText(l, 80, 320 + titleLines.length * 78 + 20 + i * 46));
+  card.lines.slice(0, 2).forEach((l, i) => ctx.fillText(l, 80, top + 80 + titleLines.length * 78 + 20 + i * 46));
+  if (card.note) {
+    ctx.font = `500 30px ${font}`;
+    wrap(ctx, card.note, 760).slice(0, 2).forEach((l, i) => ctx.fillText(l, 80, 496 + i * 38));
+  }
   ctx.fillStyle = "#a1a1aa";
   ctx.font = `600 30px ${font}`;
   ctx.fillText("cpparena.com  ·  learn C and C++ with a real compiler", 80, 580);

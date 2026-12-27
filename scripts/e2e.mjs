@@ -977,7 +977,10 @@ await test("sync: a GitHub gist is created, loaded and merged (GitHub is mocked)
   });
   const pg = await ctx.newPage();
   await pg.goto(BASE + "profile/");
-  await pg.getByLabel("GitHub token with the gist permission").fill("not-a-real-token");
+  const field = pg.getByLabel("GitHub token with the gist permission");
+  const advice = await pg.locator("#" + (await field.getAttribute("aria-describedby"))).innerText();
+  if (!advice.startsWith("Don't turn on sync on a shared or public computer")) throw new Error("the token field's advice is: " + advice);
+  await field.fill("not-a-real-token");
   await pg.getByRole("button", { name: "Connect" }).click();
   await pg.getByText("Saved to your secret gist.").first().waitFor({ timeout: 15000 });
   await pg.waitForTimeout(300);
@@ -991,10 +994,24 @@ await test("certificate: appears when every step is done and its share link open
   const steps = Object.fromEntries(content.modules.flatMap((m) => m.steps.map((s) => [s.id, { done: true, hintsUsed: 0, clean: true, doneAt: Date.UTC(2026, 8, 1) }])));
   await ctx.addInitScript((st) => {
     if (!localStorage.getItem("cpp-arena-v1")) localStorage.setItem("cpp-arena-v1", JSON.stringify({ version: 1, steps: st, projects: {}, drills: {}, settings: { certName: "Ada Lovelace" } }));
+    // Keeps the text drawn on the share image.
+    window.drawn = [];
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+      window.drawn.push(text);
+      return fillText.call(this, text, ...rest);
+    };
   }, steps);
   const pg = await ctx.newPage();
   await pg.goto(BASE + "certificate");
   await pg.locator(".cert-name", { hasText: "Ada Lovelace" }).waitFor();
+  // The note is on the card, in its accessible name and on the share image.
+  const note = "Made in the learner's own browser. Not verified, and not an accredited qualification.";
+  const hasNote = async (p) => {
+    await p.locator(".cert").getByText(note, { exact: true }).waitFor();
+    if (!(await p.locator(".cert").getAttribute("aria-label")).endsWith(note)) throw new Error("the certificate's accessible name doesn't have the note");
+  };
+  await hasNote(pg);
   await pg.getByRole("button", { name: "Print or save as PDF" }).waitFor();
   const download = pg.waitForEvent("download");
   await pg.getByRole("button", { name: /Share image/ }).click();
@@ -1002,6 +1019,8 @@ await test("certificate: appears when every step is done and its share link open
   if (file.suggestedFilename() !== "cpparena-certificate-course.png") throw new Error("share image is " + file.suggestedFilename());
   const size = fs.statSync(await file.path()).size;
   if (size < 10000) throw new Error("share image is only " + size + " bytes");
+  const drawn = (await pg.evaluate(() => window.drawn)).join(" ");
+  if (!drawn.includes(note)) throw new Error("the share image doesn't have the note: " + drawn);
   await pg.getByRole("button", { name: "Copy link" }).click();
   const url = await pg.evaluate(() => navigator.clipboard.readText());
   if (!url.includes("/certificate/#view=")) throw new Error("bad share link " + url);
@@ -1010,6 +1029,7 @@ await test("certificate: appears when every step is done and its share link open
   await vp.goto(url);
   await vp.locator(".cert-name", { hasText: "Ada Lovelace" }).waitFor();
   await vp.getByText(/can't be independently verified/).waitFor();
+  await hasNote(vp);
   await viewer.close();
   await ctx.close();
 });
