@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Menu, Moon, Sun, X } from "lucide-react";
 import { BrandMark } from "./components/Brand";
 import { ArenaFamily, ArenaMenuLinks, ArenaSwitcher } from "./components/Arenas";
+import AgreementDialog from "./components/AgreementDialog";
 import CompilerBadge from "./components/CompilerBadge";
 import { patchSettings, useStore } from "./state/store";
 import { useAppearance, useResolvedTheme } from "./lib/appearance";
@@ -267,6 +268,7 @@ export default function App() {
         </Suspense>
       </Main>
       <Footer />
+      <AgreementDialog />
     </BrowserRouter>
   );
 }

@@ -12,6 +12,7 @@ import { loadContent } from "./load-content.mjs";
 import { withSlash } from "../src/lib/trailing-slash.js";
 import { CONTACT_EMAIL, fullTitle, titles } from "../src/lib/page-titles.js";
 import { shownStdin } from "../src/grader/assemble.js";
+import { AGREEMENT_KEY, TERMS_VERSION } from "../src/lib/agreement.ts";
 import { inlineHashes } from "./csp.mjs";
 
 const DIST = path.resolve("dist");
@@ -54,8 +55,21 @@ const SEED = Number(process.env.E2E_SEED ?? 1);
 // Everything a page's Content-Security-Policy blocks in any of the tests; the last test expects none.
 const cspBlocked = [];
 const newContext = browser.newContext.bind(browser);
-browser.newContext = async (opts) => {
+// The visitor in these tests has already accepted the terms, so running code doesn't ask first.
+// `agreed: false` starts without that; the "agreement" tests check the question itself.
+browser.newContext = async ({ agreed = true, ...opts } = {}) => {
   const ctx = await newContext(opts);
+  if (agreed)
+    await ctx.addInitScript(
+      ([key, version]) => {
+        try {
+          localStorage.setItem(key, JSON.stringify({ version, date: "2026-12-27T00:00:00.000Z" }));
+        } catch {
+          /* a page without storage, such as about:blank */
+        }
+      },
+      [AGREEMENT_KEY, TERMS_VERSION],
+    );
   ctx.on("console", (m) => /Content Security Policy/i.test(m.text()) && cspBlocked.push(`${m.page()?.url().split("#")[0]}: ${m.text()}`));
   await ctx.addInitScript((seed) => {
     let a = seed >>> 0;
@@ -1220,6 +1234,409 @@ await test("accessibility: the light theme and new pages pass axe", async () => 
     localStorage.setItem("cpp-arena-v1", JSON.stringify(s));
   });
   if (problems.length) throw new Error(problems.join("\n"));
+});
+
+// ---------------------------------------------------------------- the agreement before the first run
+// Every other test starts with the terms accepted (see newContext above). These start without.
+const PROGRESS = "cpp-arena-v1";
+/** A new visitor's browser. The page records every message it posts to a worker, so tests can tell whether a program was sent. */
+async function newVisitor(opts = {}, progress) {
+  const ctx = await browser.newContext({ agreed: false, serviceWorkers: "block", ...opts });
+  await ctx.addInitScript(
+    ([key, p]) => {
+      const post = Worker.prototype.postMessage;
+      window.__sent = [];
+      Worker.prototype.postMessage = function (m, ...rest) {
+        window.__sent.push(m?.type ?? (m?.wasm ? "run" : "other"));
+        return post.call(this, m, ...rest);
+      };
+      try {
+        if (p && !localStorage.getItem(key)) localStorage.setItem(key, p);
+      } catch {
+        /* about:blank, or storage blocked by the test */
+      }
+    },
+    [PROGRESS, progress && JSON.stringify(progress)],
+  );
+  const pg = await ctx.newPage();
+  const crashes = [];
+  pg.on("pageerror", (e) => crashes.push(e.message));
+  const dialog = pg.getByRole("dialog", { name: "Before you run code" });
+  return {
+    ctx,
+    pg,
+    dialog,
+    agree: dialog.getByRole("button", { name: "I agree" }),
+    notNow: dialog.getByRole("button", { name: "Not now" }),
+    /** How many programs were compiled and how many were run since the page loaded. */
+    programs: () => pg.evaluate(() => ["compile", "run"].map((t) => window.__sent.filter((x) => x === t).length).join(" compiled, ") + " run"),
+    saved: () => pg.evaluate((k) => localStorage.getItem(k), PROGRESS),
+    close: async () => {
+      await ctx.close();
+      if (crashes.length) throw new Error("page errors: " + crashes.join("; "));
+    },
+  };
+}
+const NOTHING = "0 compiled, 0 run";
+const ONCE = "1 compiled, 1 run";
+const same = (got, want, what) => {
+  if (got !== want) throw new Error(`${what}: ${got}, expected ${want}`);
+};
+
+const HELLO_C = '#include <stdio.h>\nint main(void) { puts("it ran"); return 0; }\n';
+const firstCode = content.modules.find((m) => m.id === "c-hello").steps[2];
+const RUNS = [
+  {
+    name: "a lesson's Check button (fill in the blanks)",
+    route: L("c-hello", 2),
+    prepare: (v) => v.pg.locator("input.blank").first().fill("wrong on purpose"),
+    run: (v) => v.pg.getByRole("button", { name: /^Check/ }).click(),
+    result: (v) => v.pg.locator(".t-fail").first(),
+  },
+  {
+    name: "Ctrl+Enter in a lesson's editor",
+    route: L("c-hello", 3),
+    prepare: (v) => setEditorIn(v.pg, firstCode.solution),
+    run: async (v) => {
+      await v.pg.locator(".cm-content").focus();
+      await v.pg.keyboard.press("Control+Enter");
+    },
+    // Any result: once this step's first challenge is done, a reload opens the next one.
+    result: (v) => v.pg.locator(".results"),
+  },
+  {
+    name: "a lesson's Run with my input",
+    route: L("c-hello", 3),
+    prepare: async (v) => {
+      await setEditorIn(v.pg, HELLO_C);
+      await v.pg.getByRole("button", { name: "Run with my input" }).click();
+    },
+    run: (v) => v.pg.getByRole("button", { name: "Run", exact: true }).click(),
+    result: (v) => v.pg.locator(".freerun .console", { hasText: "it ran" }),
+  },
+  {
+    name: "a project's Check milestone",
+    route: `/projects/${content.projects[0].id}`,
+    prepare: (v) => setEditorIn(v.pg, content.projects[0].milestones[0].solution),
+    run: (v) => v.pg.getByRole("button", { name: /^Check milestone/ }).click(),
+    result: (v) => v.pg.locator(".banner", { hasText: "All tests passed" }),
+  },
+  {
+    name: "the Playground",
+    route: "/playground",
+    prepare: (v) => setEditorIn(v.pg, HELLO_C, "C (C17)"),
+    run: (v) => v.pg.getByRole("button", { name: /^Run$/ }).click(),
+    result: (v) => v.pg.locator(".playground .console", { hasText: "it ran" }),
+  },
+  {
+    name: "a shared program's link",
+    route: async () => (await shareLink({ lang: "c", code: HELLO_C, stdin: "" })).slice(BASE.length - 1),
+    prepare: (v) => v.pg.locator(".shared-note", { hasText: NOTICE }).waitFor(),
+    run: (v) => v.pg.getByRole("button", { name: /^Run$/ }).click(),
+    result: (v) => v.pg.locator(".playground .console", { hasText: "it ran" }),
+  },
+];
+for (const r of RUNS)
+  await test(`agreement: ${r.name} asks before the first run, once`, async () => {
+    const v = await newVisitor();
+    const url = BASE + (typeof r.route === "string" ? r.route : await r.route()).slice(1);
+    await v.pg.goto(url);
+    await r.prepare(v);
+    await v.pg.waitForTimeout(400); // progress is saved after a short debounce
+    if (await v.dialog.count()) throw new Error("asked before anything was run");
+    const before = await v.saved();
+    const button = v.pg.locator(".actions .btn-primary").first();
+    const label = await button.innerText();
+    const nothingStarted = async (when) => {
+      await v.pg.waitForTimeout(400);
+      same(await v.programs(), NOTHING, when);
+      same(await v.saved(), before, `${when}, saved progress`);
+      same(await button.innerText(), label, `${when}, the button says`);
+      if (await button.isDisabled()) throw new Error(`${when}, the button is disabled`);
+      if (await v.pg.locator(".results, .banner").count()) throw new Error(`${when}, a result is shown`);
+      const status = await v.pg.locator("#main [role=status]").allInnerTexts();
+      if (status.some((t) => /running|checking/i.test(t))) throw new Error(`${when}, the page says: ${status}`);
+    };
+    // "Not now" and Escape: nothing ran, nothing changed, and the next attempt asks again. More often
+    // than the 3 tries that unlock the solution, so a cancelled run would show if it counted as one.
+    for (const [say, no] of [["Not now", () => v.notNow.click()], ["Escape", () => v.pg.keyboard.press("Escape")], ["Not now", () => v.notNow.click()], ["Escape", () => v.pg.keyboard.press("Escape")]]) {
+      await r.run(v);
+      await v.dialog.waitFor();
+      await nothingStarted("with the question open");
+      await no();
+      await v.dialog.waitFor({ state: "hidden" });
+      await nothingStarted("after " + say);
+    }
+    if (await v.pg.getByRole("button", { name: "Show solution" }).count()) throw new Error("cancelled runs counted as tries");
+    // "I agree" runs what was asked for, without a second click.
+    await r.run(v);
+    await v.agree.click();
+    await r.result(v).waitFor({ timeout: 240000 });
+    same(await v.programs(), ONCE, "after I agree");
+    await r.run(v);
+    await v.pg.waitForFunction(() => window.__sent.filter((x) => x === "run").length === 2, null, { timeout: 60000 });
+    if (await v.dialog.count()) throw new Error("asked again on the same page");
+    // Not after a reload either.
+    await v.pg.waitForTimeout(400);
+    await v.pg.goto("about:blank");
+    await v.pg.goto(url);
+    await r.prepare(v);
+    await r.run(v);
+    await r.result(v).waitFor({ timeout: 240000 });
+    if (await v.dialog.count()) throw new Error("asked again after a reload");
+    await v.close();
+  });
+
+await test("agreement: in Deathmatch only the boss rep asks; a no costs nothing and the clock waits", async () => {
+  const v = await newVisitor({}, { version: 1, settings: { sound: false, unlockAll: true } });
+  await v.pg.goto(BASE + "deathmatch/");
+  await v.pg.getByRole("button", { name: /^Casual/ }).click();
+  for (let k = 0; k < 7; k++) {
+    await answerRep(v.pg);
+    await v.pg.waitForTimeout(80);
+  }
+  const id = await v.pg.locator(".rep-boss").getAttribute("data-drill");
+  const started = Date.now();
+  await setEditorIn(v.pg, content.drills.find((d) => d.id === id).exercise.solution);
+  await v.pg.waitForTimeout(300);
+  const state = async () => `${await v.saved()} ${await v.pg.locator(".hud").innerText()} ${await v.pg.locator(".boss-banner").innerText()} ${await v.pg.locator(".rep-boss .btn-primary").innerText()}`;
+  const before = await state();
+  let held = 0;
+  for (const no of [() => v.notNow.click(), () => v.pg.keyboard.press("Escape")]) {
+    await v.pg.getByRole("button", { name: /^Fire/ }).click();
+    await v.dialog.waitFor();
+    const t = Date.now();
+    await v.pg.waitForTimeout(2500);
+    held += Date.now() - t;
+    same(await v.programs(), NOTHING, "with the question open");
+    await no();
+    await v.dialog.waitFor({ state: "hidden" });
+    await v.pg.waitForTimeout(400);
+    // Escape closed the question only: it also leaves a run when no question is open.
+    same(await state(), before, "after a no, the run");
+  }
+  await v.pg.getByRole("button", { name: /^Fire/ }).click();
+  await v.agree.click();
+  await v.pg.waitForFunction(() => document.querySelector(".hud-n")?.textContent === "8", null, { timeout: 240000 });
+  const total = Date.now() - started;
+  const shown = parseFloat(await v.pg.locator(".kf-time").first().innerText()) * 1000;
+  if (shown > total - held + 100) throw new Error(`the boss rep's time is ${shown} ms, with the question open for ${held} of ${total} ms`);
+  same(await v.programs(), ONCE, "after I agree");
+  await v.close();
+});
+
+await test("agreement: lessons, quick drills and the daily challenge never ask", async () => {
+  const v = await newVisitor();
+  for (const route of ["", "learn/", L("c-hello", 1).slice(1) + "/", "visualize/list-push/", "topics/c-pointers/", "playground/"]) {
+    await v.pg.goto(BASE + route);
+    await v.pg.locator("#main h1").first().waitFor();
+    await v.pg.waitForTimeout(300);
+    if (await v.dialog.count()) throw new Error(`/${route} asked on page load`);
+  }
+  await v.pg.goto(BASE + "daily/");
+  await answerRep(v.pg);
+  await v.pg.getByText("Solved", { exact: true }).waitFor();
+  if (await v.dialog.count()) throw new Error("the daily challenge asked, and it runs nothing");
+  same(await v.programs(), NOTHING, "the daily challenge");
+  await v.close();
+});
+
+await test("agreement: quick clicks and held keys give one dialog, no accidental yes, and one run", async () => {
+  const v = await newVisitor();
+  await v.pg.goto(BASE + "playground/");
+  await setEditorIn(v.pg, HELLO_C, "C (C17)");
+  await v.pg.getByRole("button", { name: /^Run$/ }).dblclick();
+  await v.dialog.waitFor();
+  // The second click of a double click, when it lands on "I agree".
+  const box = await v.agree.boundingBox();
+  await v.pg.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await v.pg.mouse.down({ clickCount: 2 });
+  await v.pg.mouse.up({ clickCount: 2 });
+  await v.pg.waitForTimeout(300);
+  if (!(await v.dialog.isVisible())) throw new Error("a double click on Run answered the question");
+  same(await v.programs(), NOTHING, "after a double click");
+  await v.notNow.click();
+  // Ctrl+Enter held down repeats Enter: that isn't an answer either.
+  await v.pg.locator(".cm-content").focus();
+  await v.pg.keyboard.down("Control");
+  for (let i = 0; i < 5; i++) await v.pg.keyboard.down("Enter");
+  await v.pg.keyboard.up("Enter");
+  await v.pg.keyboard.up("Control");
+  await v.pg.waitForTimeout(300);
+  if ((await v.dialog.count()) !== 1 || (await v.pg.locator("dialog").count()) !== 1) throw new Error("not exactly one dialog");
+  same(await v.programs(), NOTHING, "after a held key");
+  await v.agree.dblclick();
+  await v.pg.locator(".playground .console", { hasText: "it ran" }).waitFor({ timeout: 240000 });
+  await v.pg.waitForTimeout(500);
+  same(await v.programs(), ONCE, "after I agree");
+  await v.close();
+});
+
+await test("agreement: works with the keyboard alone, and focus goes back", async () => {
+  const v = await newVisitor();
+  await v.pg.goto(BASE + L("c-hello", 1).slice(1) + "/");
+  const blank = v.pg.locator("input.blank").first();
+  await blank.fill("printf");
+  await blank.press("Enter");
+  await v.dialog.waitFor();
+  const focused = () => v.pg.evaluate(() => document.activeElement?.textContent || document.activeElement?.className);
+  same(await focused(), "Before you run code", "focus when the question opens");
+  const stops = [];
+  for (let i = 0; i < 3; i++) {
+    await v.pg.keyboard.press("Tab");
+    stops.push(await focused());
+  }
+  same(stops.join(" | "), "Terms (opens in a new tab) | I agree | Not now", "the Tab stops");
+  await v.pg.keyboard.press("Tab");
+  if (await v.pg.evaluate(() => !!document.activeElement?.closest("#main, .topbar, .footer"))) throw new Error("Tab reached the page behind the question");
+  await v.pg.keyboard.press("Escape");
+  await v.dialog.waitFor({ state: "hidden" });
+  if (!(await blank.evaluate((e) => e === document.activeElement))) throw new Error("focus didn't go back to the blank");
+  same(await v.programs(), NOTHING, "after Escape");
+  await v.pg.keyboard.press("Enter");
+  await v.dialog.waitFor();
+  await v.pg.keyboard.press("Tab");
+  await v.pg.keyboard.press("Tab");
+  await v.pg.keyboard.press("Space");
+  await v.pg.locator(".banner", { hasText: "All tests passed" }).waitFor({ timeout: 240000 });
+  same(await v.programs(), ONCE, "after I agree");
+  await v.close();
+});
+
+await test("agreement: the dialog passes axe in both themes and fits a 320px screen", async () => {
+  for (const colorScheme of ["dark", "light"])
+    for (const [width, height, textScale] of [[1360, 900, 1], [320, 568, 1], [320, 568, 1.3]]) {
+      const v = await newVisitor({ viewport: { width, height }, colorScheme }, { version: 1, settings: { textScale } });
+      const where = `${colorScheme} ${width}px, text x${textScale}`;
+      await v.pg.goto(BASE + "playground/");
+      await v.pg.getByRole("button", { name: /^Run$/ }).click();
+      await v.dialog.waitFor();
+      same(await v.pg.evaluate(() => document.documentElement.dataset.theme), colorScheme, "the theme");
+      await axe(where, v.pg);
+      const fit = await v.dialog.evaluate((d) => {
+        const r = d.getBoundingClientRect();
+        return { inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, sideways: d.scrollWidth > d.clientWidth || document.documentElement.scrollWidth > innerWidth };
+      });
+      if (!fit.inside || fit.sideways) throw new Error(`${where}: ${JSON.stringify(fit)}`);
+      for (const b of [v.agree, v.notNow]) {
+        await b.scrollIntoViewIfNeeded();
+        const { width: w, height: h } = await b.boundingBox();
+        if (w < 24 || h < 24) throw new Error(`${where}: a button is ${w}x${h}`);
+      }
+      if (SHOTS) await v.pg.screenshot({ path: path.join(SHOTS, `agreement-${colorScheme}-${width}-${textScale}.png`) });
+      await v.close();
+    }
+});
+
+await test("agreement: Terms opens in a new tab, other tabs count, and Back cancels", async () => {
+  const v = await newVisitor();
+  await v.pg.goto(BASE);
+  await v.pg.locator("#main-nav").getByRole("link", { name: "Playground" }).click();
+  await v.pg.getByLabel("C (C17)").check();
+  await v.pg.getByRole("button", { name: /^Run$/ }).click();
+  const [terms] = await Promise.all([v.ctx.waitForEvent("page"), v.dialog.getByRole("link", { name: /^Terms/ }).click()]);
+  await terms.getByRole("heading", { name: "Terms and privacy", level: 1 }).waitFor();
+  same(new URL(terms.url()).pathname, `${BASE_PATH}terms/`, "Terms opened");
+  if (!(await v.dialog.isVisible())) throw new Error("reading the terms closed the question");
+  // Back leaves the page that asked: the question goes with it, and nothing runs.
+  await v.pg.goBack();
+  await v.pg.getByText("writing real code").waitFor();
+  await v.dialog.waitFor({ state: "hidden" });
+  await v.pg.waitForTimeout(300);
+  same(await v.programs(), NOTHING, "after Back");
+  same(await v.pg.evaluate(() => document.activeElement?.tagName), "H1", "focus after Back");
+  // Accepted in one tab while the other is asking: that one keeps its question, and its next run doesn't ask.
+  const other = await v.ctx.newPage();
+  for (const p of [v.pg, other]) {
+    await p.goto(BASE + "playground/");
+    await p.getByLabel("C (C17)").check();
+    await p.getByRole("button", { name: /^Run$/ }).click();
+  }
+  await v.agree.click();
+  await v.pg.locator(".playground .console", { hasText: "Hello, Ada!" }).waitFor({ timeout: 240000 });
+  await other.getByRole("dialog").getByRole("button", { name: "Not now" }).click();
+  await other.getByRole("button", { name: /^Run$/ }).click();
+  await other.locator(".playground .console", { hasText: "Hello, Ada!" }).waitFor({ timeout: 240000 });
+  if (await other.getByRole("dialog").count()) throw new Error("asked in a second tab after it was accepted in the first");
+  await v.close();
+});
+
+await test("agreement: works offline, after the compiler was downloaded ahead of time", async () => {
+  const v = await newVisitor({ serviceWorkers: "allow" });
+  await v.pg.goto(BASE + "playground/");
+  await v.pg.evaluate(() => navigator.serviceWorker.ready);
+  await v.pg.getByLabel("C (C17)").check();
+  await v.pg.getByRole("button", { name: "Load it now" }).click();
+  await v.pg.getByText("Compiler ready").first().waitFor({ timeout: 240000 });
+  if (await v.dialog.count()) throw new Error("downloading the compiler asked for the terms");
+  same(await v.programs(), NOTHING, "after the download");
+  await v.ctx.setOffline(true);
+  await v.pg.reload();
+  await v.pg.getByRole("button", { name: /^Run$/ }).click();
+  await v.agree.click();
+  await v.pg.locator(".playground .console", { hasText: "Hello, Ada!" }).waitFor({ timeout: 120000 });
+  await v.pg.reload();
+  await v.pg.getByRole("button", { name: /^Run$/ }).click();
+  await v.pg.locator(".playground .console", { hasText: "Hello, Ada!" }).waitFor({ timeout: 120000 });
+  if (await v.dialog.count()) throw new Error("asked again after a reload offline");
+  await v.close();
+});
+
+await test("agreement: with storage blocked, it's remembered until the page closes", async () => {
+  const v = await newVisitor();
+  await v.ctx.addInitScript(() =>
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    }),
+  );
+  await v.pg.goto(BASE + "playground/");
+  await setEditorIn(v.pg, HELLO_C, "C (C17)");
+  await v.pg.getByRole("button", { name: /^Run$/ }).click();
+  await v.agree.click();
+  await v.pg.locator(".playground .console", { hasText: "it ran" }).waitFor({ timeout: 240000 });
+  // Another page of the site, without reloading.
+  await v.pg.locator("#main-nav").getByRole("link", { name: "Projects" }).click();
+  await v.pg.locator(`#main a[href*="/projects/${content.projects[0].id}/"]`).first().click();
+  await v.pg.getByRole("button", { name: /^Check milestone/ }).click();
+  await v.pg.locator(".results").waitFor({ timeout: 60000 });
+  await v.pg.goto(BASE + "playground/");
+  await v.pg.getByRole("button", { name: /^Run$/ }).click();
+  await v.dialog.waitFor();
+  await v.close();
+});
+
+await test("agreement: the answer is saved on its own, and stays out of transfer links, progress files and GitHub sync", async () => {
+  const v = await newVisitor();
+  await v.pg.goto(BASE + L("c-hello", 1).slice(1) + "/");
+  await v.pg.locator("input.blank").first().fill("printf");
+  await v.pg.getByRole("button", { name: /^Check/ }).click();
+  await v.agree.click();
+  await v.pg.locator(".banner", { hasText: "All tests passed" }).waitFor({ timeout: 240000 });
+  const saved = JSON.parse(await v.pg.evaluate((k) => localStorage.getItem(k), AGREEMENT_KEY));
+  if (Object.keys(saved).join() !== "version,date" || saved.version !== TERMS_VERSION || !(Math.abs(Date.now() - Date.parse(saved.date)) < 60000)) throw new Error("saved " + JSON.stringify(saved));
+  const sent = [];
+  const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*" };
+  await v.ctx.route("https://api.github.com/**", (route) => {
+    if (route.request().postData()) sent.push(["GitHub sync", route.request().postDataJSON().files["cpp-arena-progress.json"].content]);
+    return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: route.request().method() === "GET" ? "[]" : '{"id":"g1"}' });
+  });
+  await v.pg.goto(BASE + "profile/");
+  await v.pg.getByRole("button", { name: "Make a transfer link" }).click();
+  const link = await v.pg.getByRole("textbox", { name: "Transfer link" }).inputValue();
+  sent.push(["the transfer link", await new Response(new Blob([Buffer.from(link.split("#transfer=")[1], "base64url")]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text()]);
+  const [file] = await Promise.all([v.pg.waitForEvent("download"), v.pg.getByRole("button", { name: "Export progress file" }).click()]);
+  sent.push(["the progress file", fs.readFileSync(await file.path(), "utf8")]);
+  await v.pg.getByLabel("GitHub token with the gist permission").fill("not-a-real-token");
+  await v.pg.getByRole("button", { name: "Connect" }).click();
+  await v.pg.getByText("Saved to your secret gist.").first().waitFor({ timeout: 15000 });
+  same([...new Set(sent.map(([what]) => what))].sort().join(", "), "GitHub sync, the progress file, the transfer link", "what was checked");
+  for (const [what, text] of sent) {
+    if (!text.includes('"c-hello-1"')) throw new Error(`${what} has no progress in it`);
+    if (/agree|terms/i.test(text) || text.includes(saved.date)) throw new Error(`${what} carries the answer: ${text.slice(0, 300)}`);
+  }
+  await v.close();
 });
 
 await test("keyboard: skip link, focus moves to the new page, editor can be left", async () => {

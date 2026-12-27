@@ -9,6 +9,7 @@ import { blip, callout, isDue, lives, pickNext, recordRep, recordRun, BOSS_EVERY
 import { Rep, Death } from "../deathmatch/Reps";
 import { ensureCompiler, mayAutoDownload } from "../compiler/client";
 import ShareButton from "../components/ShareButton";
+import { runClock } from "../lib/agreement";
 import { titles, useTitle } from "../lib/title";
 
 type Phase = "lobby" | "playing" | "review" | "dead" | "cleared";
@@ -54,7 +55,7 @@ export default function Deathmatch() {
       }
       recent.current = [...recent.current, d.id].slice(-30);
       setDrill(d);
-      repStart.current = performance.now();
+      repStart.current = runClock();
     },
     [topicPool, interviewPool],
   );
@@ -86,7 +87,7 @@ export default function Deathmatch() {
 
   const answer = (given: string, ok: boolean) => {
     if (!drill || phase !== "playing") return;
-    const ms = performance.now() - repStart.current;
+    const ms = runClock() - repStart.current;
     recordRep(drill, ok);
     const r = reps + 1;
     setReps(r);

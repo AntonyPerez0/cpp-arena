@@ -2,7 +2,7 @@
 // and the pre-renderer (scripts/prerender.mjs). Change the date whenever the text changes.
 import { CONTACT_EMAIL, SITE_NAME } from "./page-titles.js";
 
-export const TERMS_UPDATED = "26 December 2026";
+export const TERMS_UPDATED = "27 December 2026";
 export const TERMS_LEAD = `The rules for using ${SITE_NAME}, and what happens to your data.`;
 
 /** The text of terms.md, with links to this site's files under the base path it's served from. */

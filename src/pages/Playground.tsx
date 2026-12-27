@@ -7,6 +7,7 @@ import MobileDataCard, { CompilerNote, useCompilerAutoload } from "../components
 import { useCompilerStatus } from "../components/CompilerBadge";
 import { runOnly } from "../grader/grade";
 import { MAX_SHARED_BYTES, packText, unpackText } from "../lib/pack";
+import { useRun } from "../lib/useRun";
 import { Link } from "../lib/router";
 import { reportProgramUrl } from "../lib/site";
 import { titles, useTitle } from "../lib/title";
@@ -77,13 +78,12 @@ type Result = Awaited<ReturnType<typeof runOnly>>;
 export default function Playground() {
   useTitle(titles.playground());
   const [state, setState] = useState<Saved>(load);
-  const [busy, setBusy] = useState(false);
+  const { busy, run: runJob } = useRun();
   const [result, setResult] = useState<Result | null>(null);
   const [status, setStatus] = useState("");
   const [shared, setShared] = useState<string | null>(null);
   const [badLink, setBadLink] = useState(false);
   const [shareFailed, setShareFailed] = useState(false);
-  const busyRef = useRef(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const compiler = useCompilerStatus();
   const askData = useCompilerAutoload(state.lang, boxRef);
@@ -123,20 +123,16 @@ export default function Playground() {
       });
   }, []);
 
-  const run = useCallback(async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    setStatus("Running your program.");
-    try {
-      const r = await runOnly(state.lang, state[state.lang], state.stdin);
-      setResult(r);
-      setStatus(r.internalError ? "The compiler couldn't run." : !r.compiled ? "It didn't compile." : r.note ? "The program stopped with a problem." : "The program finished.");
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  }, [state]);
+  const run = useCallback(
+    () =>
+      runJob(async () => {
+        setStatus("Running your program.");
+        const r = await runOnly(state.lang, state[state.lang], state.stdin);
+        setResult(r);
+        setStatus(r.internalError ? "The compiler couldn't run." : !r.compiled ? "It didn't compile." : r.note ? "The program stopped with a problem." : "The program finished.");
+      }),
+    [runJob, state],
+  );
 
   const share = async () => {
     let packed: string;

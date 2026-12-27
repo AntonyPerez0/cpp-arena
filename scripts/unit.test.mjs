@@ -1,5 +1,5 @@
-// Unit tests of the code that handles text and programs from outside: compiler messages, links and
-// the WASI runner. No browser and no build needed. Usage: npm run test:unit (Node 22.18 or later).
+// Unit tests of the code that handles text and programs from outside (compiler messages, links and
+// the WASI runner), and of the agreement asked for before the first run. No browser and no build needed. Usage: npm run test:unit (Node 22.18 or later).
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -180,6 +180,137 @@ test("lockDown takes the network, storage and other workers away, wherever they'
   for (const name of ["fetch", "caches", "indexedDB", "Worker", "navigator", "WebSocket"]) assert.equal(scope[name], undefined, name);
   assert.equal(parent.fetch, undefined);
   assert.deepEqual([scope.performance, scope.crypto], [1, 1]);
+});
+
+// ---------------------------------------------------------------- the agreement before the first run
+/** src/lib/agreement.ts as a newly opened page has it, with this localStorage and a dialog that counts how often it's shown. */
+let pages = 0;
+async function openPage(storage) {
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, get: typeof storage === "function" ? storage : () => storage });
+  const a = await import(`../src/lib/agreement.ts?page=${++pages}`);
+  const page = { ...a, shown: 0 };
+  a.setAgreementDialog(() => page.shown++);
+  return page;
+}
+const memoryStorage = (items = {}) => ({ items, getItem: (k) => items[k] ?? null, setItem: (k, v) => void (items[k] = String(v)) });
+
+test("nothing may run before the terms are accepted; the answer is saved with its version and date", async () => {
+  const storage = memoryStorage();
+  const page = await openPage(storage);
+  assert.equal(page.shown, 0, "asked without a run");
+  const no = page.requireAgreement();
+  assert.equal(page.shown, 1);
+  page.answerAgreement(false);
+  await assert.rejects(no, page.RunCancelled);
+  assert.deepEqual([page.hasAgreed(), storage.items], [false, {}]);
+  // The next attempt asks again, and "I agree" lets that same run continue.
+  const yes = page.requireAgreement();
+  assert.equal(page.shown, 2);
+  page.answerAgreement(true);
+  await yes;
+  assert.deepEqual(Object.keys(storage.items), [page.AGREEMENT_KEY]);
+  const saved = JSON.parse(storage.items[page.AGREEMENT_KEY]);
+  assert.deepEqual(Object.keys(saved), ["version", "date"]);
+  assert.equal(saved.version, page.TERMS_VERSION);
+  assert.ok(Math.abs(Date.now() - Date.parse(saved.date)) < 60_000, saved.date);
+  // Neither this page nor the next one asks again.
+  await page.requireAgreement();
+  const next = await openPage(storage);
+  await next.requireAgreement();
+  assert.deepEqual([page.shown, next.shown], [2, 0]);
+});
+
+test("while the question is on screen, other runs are cancelled instead of asking too", async () => {
+  const page = await openPage(memoryStorage());
+  const first = page.requireAgreement();
+  await assert.rejects(page.requireAgreement(), page.RunCancelled);
+  assert.equal(page.shown, 1);
+  page.answerAgreement(true);
+  await first;
+  page.answerAgreement(false); // a late "closed" event changes nothing
+  assert.equal(page.hasAgreed(), true);
+});
+
+test("without the dialog on the page, nothing runs", async () => {
+  const page = await openPage(memoryStorage());
+  page.setAgreementDialog(null);
+  await assert.rejects(page.requireAgreement(), page.RunCancelled);
+});
+
+test("accepting in one tab counts in another that's already open", async () => {
+  const storage = memoryStorage();
+  const [one, two] = [await openPage(storage), await openPage(storage)];
+  const run = one.requireAgreement();
+  one.answerAgreement(true);
+  await run;
+  await two.requireAgreement();
+  assert.equal(two.shown, 0);
+});
+
+test("a raised terms version asks again, and damaged answers don't count", async () => {
+  const { accepts, AGREEMENT_KEY, TERMS_VERSION } = await openPage(memoryStorage());
+  const date = "2026-12-27T10:00:00.000Z";
+  const saved = JSON.stringify({ version: TERMS_VERSION, date });
+  assert.equal(accepts(saved), true);
+  assert.equal(accepts(saved, TERMS_VERSION + 1), false);
+  assert.equal(accepts(JSON.stringify({ version: TERMS_VERSION + 1, date }), TERMS_VERSION), true);
+  const older = await openPage(memoryStorage({ [AGREEMENT_KEY]: JSON.stringify({ version: TERMS_VERSION - 1, date }) }));
+  assert.equal(older.hasAgreed(), false);
+  for (const bad of [null, "", "null", "true", "1", '"yes"', "[]", "{}", "{", JSON.stringify({ version: TERMS_VERSION }), JSON.stringify({ date }), JSON.stringify({ version: "1", date }), JSON.stringify({ version: 1.5, date }), JSON.stringify({ version: true, date }), JSON.stringify({ version: TERMS_VERSION, date: "soon" }), JSON.stringify({ version: TERMS_VERSION, date: 5 })])
+    assert.equal(accepts(bad), false, String(bad));
+});
+
+test("with storage blocked or full, the answer counts until the page closes", async () => {
+  const blocked = () => {
+    throw new Error("SecurityError");
+  };
+  const full = { getItem: () => null, setItem: blocked };
+  for (const storage of [blocked, full]) {
+    const page = await openPage(storage);
+    const run = page.requireAgreement();
+    page.answerAgreement(true);
+    await run;
+    await page.requireAgreement();
+    assert.equal(page.shown, 1);
+    assert.equal((await openPage(storage)).hasAgreed(), false);
+  }
+});
+
+test("the clock for timing answers stands still while the question is on screen", async () => {
+  const page = await openPage(memoryStorage());
+  const real = performance.now;
+  let now = 1000;
+  performance.now = () => now;
+  try {
+    const start = page.runClock();
+    now += 50;
+    const run = page.requireAgreement();
+    now += 9000;
+    assert.equal(page.runClock() - start, 50);
+    page.answerAgreement(true);
+    now += 25;
+    assert.equal(page.runClock() - start, 75);
+    await run;
+  } finally {
+    performance.now = real;
+  }
+});
+
+test("programs start in compileAndRun only, after the agreement, and the answer stays out of everything else", () => {
+  const files = fs.readdirSync(SRC, { recursive: true }).filter((f) => /\.(tsx?|js)$/.test(f) && !f.startsWith("generated"));
+  const read = (f) => fs.readFileSync(path.join(SRC, f), "utf8");
+  const using = (re) => files.filter((f) => re.test(read(f))).sort();
+  assert.deepEqual(using(/new Worker\(/), ["compiler/client.ts"]);
+  const client = read("compiler/client.ts");
+  assert.match(client, /export async function compileAndRun\([^)]*\)[^{]*\{\n  await requireAgreement\(\);\n  const c = await compile\(/);
+  assert.equal(client.match(/\b(compile|runAll)\(/g).length, 4, "compile and runAll are each defined once and used once");
+  // Whatever starts a run handles RunCancelled, through useRun.
+  assert.deepEqual(using(/\bcompileAndRun\(/), ["compiler/client.ts", "grader/grade.ts"]);
+  assert.deepEqual(using(/import .*\b(grade|runOnly)\b.* from "[^"]*grader\/grade"/), ["components/Workbench.tsx", "deathmatch/Reps.tsx", "pages/Playground.tsx"]);
+  for (const f of ["components/Workbench.tsx", "deathmatch/Reps.tsx", "pages/Playground.tsx"]) assert.match(read(f), /useRun\(\)/, f);
+  // Progress (and so transfer links, files and GitHub sync) and reports never see it.
+  assert.deepEqual(using(/AGREEMENT_KEY|cpp-arena-agreement/), ["lib/agreement.ts"]);
+  assert.deepEqual(using(/lib\/agreement"|\.\/agreement"/), ["compiler/client.ts", "components/AgreementDialog.tsx", "lib/useRun.ts", "pages/Deathmatch.tsx"]);
 });
 
 // ---------------------------------------------------------------- the page's policy
