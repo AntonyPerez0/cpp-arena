@@ -8,6 +8,7 @@ import { useCompilerStatus } from "../components/CompilerBadge";
 import { runOnly } from "../grader/grade";
 import { MAX_SHARED_BYTES, packText, unpackText } from "../lib/pack";
 import { Link } from "../lib/router";
+import { reportProgramUrl } from "../lib/site";
 import { titles, useTitle } from "../lib/title";
 
 type Lang = "c" | "cpp";
@@ -16,8 +17,8 @@ type Saved = {
   c: string;
   cpp: string;
   stdin: string;
-  /** Programs that came from a share link and haven't been edited since. Never saved (see save). */
-  fromLink?: Partial<Record<Lang, boolean>>;
+  /** The share links of programs that came from one and haven't been edited since. Never saved (see save). */
+  fromLink?: Partial<Record<Lang, string>>;
 };
 
 const EXAMPLES: Record<Lang, string> = {
@@ -44,6 +45,9 @@ int main() {
 const KEY = "cpp-arena-playground";
 const BAD_LINK = "That share link is damaged, so the program couldn't be loaded.";
 const TOO_BIG = "This program and its input are too big to share as a link.";
+
+/** The link that opens a packed program (lib/pack.ts) here. */
+const shareLink = (packed: string) => `${location.origin}${import.meta.env.BASE_URL}playground/#code=${packed}`;
 
 function load(): Saved {
   const fresh: Saved = { lang: "cpp", c: EXAMPLES.c, cpp: EXAMPLES.cpp, stdin: "Ada" };
@@ -84,6 +88,7 @@ export default function Playground() {
   const compiler = useCompilerStatus();
   const askData = useCompilerAutoload(state.lang, boxRef);
   const code = state[state.lang];
+  const sharedLink = state.fromLink?.[state.lang];
 
   const update = (patch: Partial<Saved>) =>
     setState((s) => {
@@ -95,8 +100,8 @@ export default function Playground() {
   const setCode = (v: string) => {
     if (v === code) return;
     // The address stops naming the shared program, so a reload doesn't bring it back over this one.
-    if (state.fromLink?.[state.lang] && location.hash) history.replaceState(history.state, "", location.pathname + location.search);
-    update({ [state.lang]: v, fromLink: { ...state.fromLink, [state.lang]: false } });
+    if (sharedLink && location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+    update({ [state.lang]: v, fromLink: { ...state.fromLink, [state.lang]: undefined } });
   };
 
   // A shared link carries the program in the address: #code=<packed JSON>.
@@ -108,7 +113,7 @@ export default function Playground() {
         const p = JSON.parse(json);
         const lang: Lang = p.lang;
         if (lang !== "c" && lang !== "cpp") throw new Error("not a program");
-        setState((s) => ({ ...s, [lang]: String(p.code ?? ""), lang, stdin: String(p.stdin ?? ""), fromLink: { ...s.fromLink, [lang]: true } }));
+        setState((s) => ({ ...s, [lang]: String(p.code ?? ""), lang, stdin: String(p.stdin ?? ""), fromLink: { ...s.fromLink, [lang]: shareLink(m[1]) } }));
         setResult(null);
         setStatus("Loaded a shared program. C/C++ Arena didn't write or check it.");
       })
@@ -144,7 +149,7 @@ export default function Playground() {
       return;
     }
     setShareFailed(false);
-    const url = `${location.origin}${import.meta.env.BASE_URL}playground/#code=${packed}`;
+    const url = shareLink(packed);
     setShared(url);
     try {
       if (navigator.share) {
@@ -209,12 +214,12 @@ export default function Playground() {
       {badLink && <p className="shared-note">{BAD_LINK}</p>}
 
       <div className="workbench" ref={boxRef}>
-        {state.fromLink?.[state.lang] && (
+        {sharedLink && (
           <p className="shared-note" id="pg-shared">
             <Info className="icon" aria-hidden="true" />
             <span>
               You opened a shared program. C/C++ Arena didn't write or check it, so read it before you run it, and don't type passwords or personal details into it. Your own saved program is kept until you edit this one.{" "}
-              <Link to="/terms#shared">Terms and privacy</Link>
+              <Link to="/terms#shared">Terms and privacy</Link> · <a href={reportProgramUrl(sharedLink)}>Report this program</a>
             </span>
           </p>
         )}

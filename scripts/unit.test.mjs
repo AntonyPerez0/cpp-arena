@@ -8,6 +8,8 @@ import { marked } from "marked";
 import { code, codeSpans } from "../src/lib/code-spans.ts";
 import { explain, parseDiagnostics } from "../src/grader/friendly.ts";
 import { MAX_SHARED_BYTES, packText, unpackText } from "../src/lib/pack.ts";
+import { CONTACT_EMAIL } from "../src/lib/page-titles.js";
+import { reportProgramUrl } from "../src/lib/site.ts";
 import { runWasi } from "../src/compiler/core.js";
 import { lockDown } from "../src/compiler/lockdown.js";
 import { inlineHashes, sitePolicy, withPolicy } from "./csp.mjs";
@@ -120,6 +122,23 @@ test("a link that unpacks to more than the limit is refused, and damaged ones to
   assert.equal((await unpackText(await packText("a".repeat(MAX_SHARED_BYTES), MAX_SHARED_BYTES), MAX_SHARED_BYTES)).length, MAX_SHARED_BYTES);
   const good = await packText("hello, hello, hello", MAX_SHARED_BYTES);
   for (const bad of ["AAAA", "!!", good.slice(0, -4)]) await assert.rejects(unpackText(bad, MAX_SHARED_BYTES), undefined, bad);
+});
+
+test("the email about a shared program carries its link, encoded, unless the address would get too long", () => {
+  const start = `mailto:${CONTACT_EMAIL}?subject=Report%20a%20shared%20program%20on%20C%2FC%2B%2B%20Arena&body=`;
+  const body = (url) => {
+    assert.ok(url.startsWith(start), url);
+    assert.ok(url.length < 1900);
+    assert.match(url.slice(start.length), /^[\w.!~*'()%-]+$/); // nothing that could start another field
+    return decodeURIComponent(url.slice(start.length)).split("\r\n");
+  };
+  const questions = ["What does this program do that it shouldn't?", "", "Where did you find the link?", "", "The link:"];
+  const link = (n) => "https://cpparena.com/playground/#code=" + "a".repeat(n);
+  for (const l of [link(20), link(20) + "&cc=x@example.com?subject=x%0D%0A"]) assert.deepEqual(body(reportProgramUrl(l)), [...questions, l]);
+  // The longest link that fits, and one more character.
+  const room = 1899 - reportProgramUrl(link(0)).length;
+  assert.deepEqual(body(reportProgramUrl(link(room))), [...questions, link(room)]);
+  assert.deepEqual(body(reportProgramUrl(link(room + 1))), [...questions, "(please paste it here)"]);
 });
 
 // ---------------------------------------------------------------- the runner

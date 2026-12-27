@@ -9,6 +9,8 @@ import { titles, useTitle } from "../lib/title";
 type Cert = { kind: "course" | "pro"; name: string; date: string; steps: number; clean: number; rank: string; repo?: string };
 
 const TITLES = { course: "C and C++ Programming", pro: "Professional C and C++ (Pro Track)" };
+/** On the certificate itself, and on its share image, so it stays with every copy. */
+const CERT_NOTE = "Made in the learner's own browser. Not verified, and not an accredited qualification.";
 
 function encode(c: Cert) {
   return btoa(unescape(encodeURIComponent(JSON.stringify(c)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -31,7 +33,7 @@ function courseStatus(s: State) {
 function CertCard({ c }: { c: Cert }) {
   const date = new Date(c.date + "T12:00:00").toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
   return (
-    <div className="cert" role="img" aria-label={`Certificate: ${c.name} completed ${TITLES[c.kind]} on ${date}`}>
+    <div className="cert" role="img" aria-label={`Certificate: ${c.name} completed ${TITLES[c.kind]} on ${date}. ${CERT_NOTE}`}>
       <div className="cert-brand">C/C++ Arena</div>
       <div className="cert-kicker">Certificate of completion</div>
       <div className="cert-name">{c.name}</div>
@@ -52,6 +54,7 @@ function CertCard({ c }: { c: Cert }) {
         <span>{date}</span>
         <span>cpparena.com</span>
       </div>
+      <div className="cert-disclaimer">{CERT_NOTE}</div>
     </div>
   );
 }
@@ -131,7 +134,7 @@ export default function Certificate() {
             <button className="btn btn-primary" onClick={() => window.print()}>
               Print or save as PDF
             </button>
-            <ShareButton card={{ kicker: "Certificate of completion", title: TITLES[c.kind], lines: [c.name], file: `cpparena-certificate-${c.kind}.png` }} text={`I completed ${TITLES[c.kind]} on C/C++ Arena.`} label="Share image" />
+            <ShareButton card={{ kicker: "Certificate of completion", title: TITLES[c.kind], lines: [c.name], note: CERT_NOTE, file: `cpparena-certificate-${c.kind}.png` }} text={`I completed ${TITLES[c.kind]} on C/C++ Arena.`} label="Share image" />
             <button
               className="btn"
               onClick={async () => {

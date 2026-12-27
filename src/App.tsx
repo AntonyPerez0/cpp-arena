@@ -7,6 +7,7 @@ import { ArenaFamily, ArenaMenuLinks, ArenaSwitcher } from "./components/Arenas"
 import CompilerBadge from "./components/CompilerBadge";
 import { patchSettings, useStore } from "./state/store";
 import { useAppearance, useResolvedTheme } from "./lib/appearance";
+import { CONTACT_EMAIL } from "./lib/page-titles.js";
 import { REPO_URL } from "./lib/site";
 import { lazyPage } from "./lib/lazyPage";
 import { need, needModule } from "./content";
@@ -144,13 +145,14 @@ function Footer() {
                 Report a problem{ext("opens GitHub in a new tab")}
               </a>
             </li>
+            <li><a href={`mailto:${CONTACT_EMAIL}`}>Contact</a></li>
             <li><Link to="/profile">Your progress</Link></li>
             <li><Link to="/terms">Terms and privacy</Link></li>
           </FooterCol>
         </div>
         <ArenaFamily />
         <div className="footer-bottom">
-          <p>© {new Date().getFullYear()} C/C++ Arena. Free and open source.</p>
+          <p>© {new Date().getFullYear()} C/C++ Arena. Free, with open-source code.</p>
           <p>Your progress stays in your browser unless you choose to sync it.</p>
         </div>
       </div>

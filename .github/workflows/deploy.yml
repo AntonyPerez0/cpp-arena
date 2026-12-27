@@ -10,9 +10,11 @@ on:
 permissions:
   contents: read
 
+# A queue for each branch: in one shared queue, a newer run cancels the one waiting, and a pull
+# request without its `build` check can't be merged. Deploys from main never stop halfway.
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # The site's own domain (also set under Settings > Pages > Custom domain).

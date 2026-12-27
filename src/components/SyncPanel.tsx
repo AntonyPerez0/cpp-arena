@@ -189,7 +189,7 @@ export default function SyncPanel({ onFile, onMessage }: { onFile: () => void; o
               <a href={TOKEN_URL} target="_blank" rel="noopener noreferrer">
                 Create a GitHub token<span className="visually-hidden"> (opens in a new tab)</span>
               </a>{" "}
-              with only the <b>gist</b> box ticked. Pick an expiry you're happy with.
+              with only the <b>gist</b> box ticked. Pick an expiry date you're happy with.
             </li>
             <li>Paste it below and connect. Do the same on your other devices with the same token.</li>
           </ol>
@@ -205,11 +205,14 @@ export default function SyncPanel({ onFile, onMessage }: { onFile: () => void; o
               await gist("save");
             }}
           >
-            <input className="answer-input" type="password" autoComplete="off" placeholder="ghp_..." aria-label="GitHub token with the gist permission" value={token} onChange={(e) => setToken(e.target.value)} />
+            <input className="answer-input" type="password" aria-describedby="sync-shared" autoComplete="off" placeholder="ghp_..." aria-label="GitHub token with the gist permission" value={token} onChange={(e) => setToken(e.target.value)} />
             <button className="btn btn-primary" disabled={!token.trim() || busy}>
               Connect
             </button>
           </form>
+          <p className="small" id="sync-shared">
+            Don't turn on sync on a shared or public computer: the token stays in that browser until you disconnect.
+          </p>
           <p className="muted small">The token stays in this browser and is only sent to GitHub. It is never included in exports or transfer links. The gist is unlisted and not encrypted. More in{" "}
             <Link to="/terms#privacy">Terms and privacy</Link>.
           </p>

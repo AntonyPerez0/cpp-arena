@@ -11,7 +11,7 @@ import { marked } from "marked";
 import { loadContent } from "./load-content.mjs";
 import YAML from "yaml";
 import { withSlash } from "../src/lib/trailing-slash.js";
-import { fullTitle, titles, SITE_NAME } from "../src/lib/page-titles.js";
+import { CONTACT_EMAIL, fullTitle, titles, SITE_NAME } from "../src/lib/page-titles.js";
 import { TERMS_LEAD, TERMS_UPDATED, termsText } from "../src/lib/terms.js";
 import { forwardPolicy, withPolicy } from "./csp.mjs";
 import { contentDates, day, isoTime } from "./content-dates.mjs";
@@ -35,6 +35,12 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const link = (p) => withSlash(BASE + p.replace(/^\//, ""));
 /** Gives links to site pages in generated HTML (Markdown text) their trailing slash. */
 const slashLinks = (html) => html.replace(/<a href="(\/[^"]*)"/g, (_, href) => `<a href="${withSlash(href)}"`);
+/**
+ * Cloudflare, which delivers the site, rewrites email addresses in a page's HTML into something only its
+ * script can read. It leaves what's between these comments alone: whole mailto: links, and addresses in text.
+ */
+const emailOff = (html) =>
+  html.replace(/<a href="mailto:[^>]*>.*?<\/a>|<[^>]*>|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, (m) => (m.startsWith("<") && !m.startsWith('<a href="mailto:') ? m : `<!--email_off-->${m}<!--/email_off-->`));
 const md = (s) => marked.parse(s, { async: false });
 /** Markdown whose shallowest heading becomes <h{top}>, so the page outline has no gaps. */
 function mdAt(s, top) {
@@ -198,7 +204,7 @@ page("/", {
 <ol>${phases.map((ph) => `<li>${esc(ph.name)}: ${ph.modules.length} ${ph.modules.length === 1 ? "module" : "modules"}, ${ph.modules.reduce((a, m) => a + m.steps.length, 0)} lessons</li>`).join("")}</ol>
 <h2>Frequently asked questions</h2>
 <h3>Is it really free?</h3>
-<p>Yes. Every lesson, drill and project, and the whole Pro Track, is free. The site is open source, and the code is on GitHub.</p>
+<p>Yes. Every lesson, drill and project, and the whole Pro Track, is free. The site's code is open source under the MIT license, on GitHub.</p>
 <h3>Do I need to install anything?</h3>
 <p>No. The first time you run code, your browser downloads the Clang compiler once and keeps it, so later visits load it from the cache. When your browser reports mobile data, it asks first.</p>
 <h3>Do I need an account?</h3>
@@ -639,11 +645,12 @@ function render(p) {
   ]
     .map(([r, t]) => `<a href="${link(r)}">${t}</a>`)
     .join("")}</nav></header>`;
+  const footer = `<footer class="footer"><div class="footer-inner footer-col"><ul><li><a href="${link("/terms")}">Terms and privacy</a></li><li><a href="mailto:${CONTACT_EMAIL}">Contact</a></li></ul></div></footer>`;
   return template
     .replace(/<title>[\s\S]*?<\/title>/, "")
     .replace(/<meta name="description"[^>]*>/, "")
     .replace("</head>", `  ${head}\n  </head>`)
-    .replace('<div id="root"></div>', `<div id="root">${nav}<main id="main" class="main prerendered md">${slashLinks(p.body)}</main></div>`);
+    .replace('<div id="root"></div>', `<div id="root">${nav}<main id="main" class="main prerendered md">${emailOff(slashLinks(p.body))}</main>${emailOff(footer)}</div>`);
 }
 
 let written = 0;
