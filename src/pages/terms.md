@@ -56,11 +56,11 @@ These terms don't take away any rights that the licenses below give you.
 
 No account, no ads, no analytics.
 
-**In this browser.** Your progress, settings, code and the name you type for a certificate are saved in this browser's storage. The compiler and the site's own files are kept in the browser's cache, so they work offline. Clearing the browser's data for this site deletes all of it.
+**In this browser.** Your progress, settings, code, and the name and repository address you type for a certificate, are saved in this browser's storage. The compiler and the site's own files are kept in the browser's cache, so they work offline. Clearing the browser's data for this site deletes all of it.
 
-**What you choose to share.** Share links, transfer links, QR codes and certificate links carry their data inside the link, after the # sign. Browsers don't send that part to the site, but anyone who has the link can read it. A certificate link has the name on the certificate in it, and transfer links and progress files include that name too.
+**What you choose to share.** Share links, transfer links, QR codes and certificate links carry their data inside the link, after the # sign. Browsers don't send that part to the site, but anyone who has the link can read it. A certificate link has the name on the certificate in it, and a Pro Track one also has your repository's address if you gave it. Transfer links and progress files include both, and a progress file also has the code saved in your lessons and projects.
 
-**GitHub sync.** If you turn on GitHub sync, your GitHub token is kept in this browser's storage and sent only to GitHub, and your progress, with your saved code and the name for your certificate, is saved in a secret (unlisted, not encrypted) gist in your own GitHub account. Use a token with only the gist permission and an expiry date, and don't turn on sync on a shared or public computer.
+**GitHub sync.** If you turn on GitHub sync, your GitHub token is kept in this browser's storage and sent only to GitHub, and your progress, with your saved code and the name and repository address for your certificate, is saved in a secret (unlisted, not encrypted) gist in your own GitHub account. Use a token with only the gist permission and an expiry date, and don't turn on sync on a shared or public computer.
 
 **Hosting.** The site is hosted on GitHub Pages and delivered through Cloudflare. As with any website, they receive your IP address and your browser's name and version when it loads a page, and use them to deliver and protect the site: see [GitHub's](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) and [Cloudflare's](https://www.cloudflare.com/privacypolicy/) privacy statements.
 
