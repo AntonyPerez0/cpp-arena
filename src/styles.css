@@ -576,14 +576,17 @@ a.arena-item:hover { background: var(--tint); text-decoration: none; }
 .arena-family + .footer-bottom { margin-top: 2rem; }
 .arena-family h2 { font-size: 0.8rem; font-weight: 600; color: var(--text); letter-spacing: 0; margin: 0 0 0.3rem; }
 .arena-family p { color: var(--muted); font-size: 0.9rem; margin: 0 0 1rem; }
-.arena-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
-.arena-cards .arena-item { height: 100%; padding: 0.85rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); transition: background 0.15s, border-color 0.15s; }
+.arena-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.75rem; }
+.arena-cards .arena-item { height: 100%; padding: 0.85rem 0.8rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); transition: background 0.15s, border-color 0.15s; }
 .arena-cards a.arena-item:hover { background: var(--tint); border-color: var(--line-strong); }
 .arena-cards .arena-here { background: transparent; border-style: dashed; }
 
 .nav-arenas { display: none; }
 
-@media (max-width: 1020px) {
+@media (max-width: 1240px) {
+  .arena-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 860px) {
   .arena-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
@@ -606,6 +609,16 @@ a.arena-item:hover { background: var(--tint); text-decoration: none; }
    for the button (at the default size it is always wider than that). */
 @container topbar (max-width: 31rem) {
   .topbar-right > .arena-switch { display: none; }
+}
+
+/* The fourth mark needs 0.95rem more than the widths above, so just over them the button has three. */
+@media (min-width: 1024px) {
+  @container topbar (max-width: 74.05rem) {
+    .arena-switch-marks .arena-mark:nth-child(4) { display: none; }
+  }
+}
+@container topbar (max-width: 31.95rem) {
+  .arena-switch-marks .arena-mark:nth-child(4) { display: none; }
 }
 
 /* Phones: like the theme switch, the other Arenas move from the header into the menu. */
