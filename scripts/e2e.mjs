@@ -1391,12 +1391,14 @@ await test("agreement: in Deathmatch only the boss rep asks; a no costs nothing 
   const v = await newVisitor({}, { version: 1, settings: { sound: false, unlockAll: true } });
   await v.pg.goto(BASE + "deathmatch/");
   await v.pg.getByRole("button", { name: /^Casual/ }).click();
+  // The boss rep's time starts as soon as the rep before it is answered, so this clock starts before that answer.
+  let started = 0;
   for (let k = 0; k < 7; k++) {
+    started = Date.now();
     await answerRep(v.pg);
     await v.pg.waitForTimeout(80);
   }
   const id = await v.pg.locator(".rep-boss").getAttribute("data-drill");
-  const started = Date.now();
   await setEditorIn(v.pg, content.drills.find((d) => d.id === id).exercise.solution);
   await v.pg.waitForTimeout(300);
   const state = async () => `${await v.saved()} ${await v.pg.locator(".hud").innerText()} ${await v.pg.locator(".boss-banner").innerText()} ${await v.pg.locator(".rep-boss .btn-primary").innerText()}`;
