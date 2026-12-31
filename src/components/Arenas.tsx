@@ -4,13 +4,14 @@ import { ChevronDown } from "lucide-react";
 
 /**
  * The Arena sites: C/C++ Arena, Java Arena, RustArena and Python Arena, each teaching a language
- * with its real compiler or interpreter. Every site links to the others from its header, its phone
- * menu and its footer.
+ * with its real compiler or interpreter, and Embedded Arena, which teaches embedded systems on a
+ * simulated bench. Every site links to the others from its header, its phone menu and its footer.
  *
- * This file is the same in all four repositories (cpp-arena, Java-Arena, RustArena, pythonarena)
- * except for HERE, so a change to the list or to a mark goes into all four.
+ * This file is the same in the four language sites' repositories (cpp-arena, Java-Arena, RustArena,
+ * pythonarena) except for HERE, so a change to the list or to a mark goes into all four. embedded-arena
+ * has a copy of its own: change the list there too.
  */
-export type ArenaId = "cpp" | "java" | "rust" | "python";
+export type ArenaId = "cpp" | "java" | "rust" | "python" | "embedded";
 
 /** Which Arena this site is. */
 const HERE: ArenaId = "cpp";
@@ -22,6 +23,7 @@ export const ARENAS: Arena[] = [
   { id: "java", name: "Java Arena", language: "Java", url: "https://javaarena.com/" },
   { id: "rust", name: "RustArena", language: "Rust", url: "https://rustarena.app/" },
   { id: "python", name: "Python Arena", language: "Python", url: "https://pythonarena.org/" },
+  { id: "embedded", name: "Embedded Arena", language: "embedded systems", url: "https://embeddedarena.com/" },
 ];
 
 const OTHERS = ARENAS.filter((a) => a.id !== HERE);
@@ -32,7 +34,22 @@ export function ArenaMark({ id, className = "arena-mark" }: { id: ArenaId; class
   const g = useId();
   return (
     <svg className={className} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      {id === "python" ? (
+      {id === "embedded" ? (
+        <>
+          <defs>
+            <linearGradient id={g} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#23966A" />
+              <stop offset="0.55" stopColor="#14694A" />
+              <stop offset="1" stopColor="#0B4532" />
+            </linearGradient>
+          </defs>
+          <rect width="32" height="32" rx="8" fill={`url(#${g})`} />
+          <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="none" stroke="#fff" strokeOpacity="0.22" />
+          <path d="M5.5 12.5h5M5.5 19.5h5M21.5 12.5h5M21.5 19.5h5M12.5 5.5v5M19.5 5.5v5M12.5 21.5v5M19.5 21.5v5" stroke="#F0C35A" strokeWidth="2.2" strokeLinecap="round" />
+          <rect x="10" y="10" width="12" height="12" rx="2.4" fill="#0A0D0C" stroke="#F0C35A" strokeWidth="1.8" />
+          <circle cx="13.4" cy="13.4" r="1" fill="#F0C35A" />
+        </>
+      ) : id === "python" ? (
         <>
           <rect width="32" height="32" rx="8" fill="#3776AB" />
           <path d="M6.5 10.5 11.5 16l-5 5.5M12.5 10.5l5 5.5-5 5.5M18.5 10.5l5 5.5-5 5.5" fill="none" stroke="#FFD43B" strokeWidth="2.9" strokeLinecap="round" strokeLinejoin="round" />
@@ -217,7 +234,7 @@ export function ArenaFamily() {
   return (
     <div className="arena-family">
       <h2>Arena sites</h2>
-      <p>Learn another language the same way, free.</p>
+      <p>Learn another language or embedded systems the same way, free.</p>
       <ArenaList className="arena-cards" />
     </div>
   );

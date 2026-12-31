@@ -195,7 +195,7 @@ docs/         Architecture, development notes and the content formats
 
 ## The Arena sites
 
-C/C++ Arena is one of four sites that teach a language the same way, free.
+C/C++ Arena is one of five sites that teach programming the same way, free.
 
 | Site | Teaches | Source |
 |---|---|---|
@@ -203,6 +203,7 @@ C/C++ Arena is one of four sites that teach a language the same way, free.
 | [Java Arena](https://javaarena.com) | Java | [Java-Arena](https://github.com/AntonyPerez0/Java-Arena) |
 | [RustArena](https://rustarena.app) | Rust | [RustArena](https://github.com/AntonyPerez0/RustArena) |
 | [Python Arena](https://pythonarena.org) | Python | [pythonarena](https://github.com/AntonyPerez0/pythonarena) |
+| [Embedded Arena](https://embeddedarena.com) | Embedded C and C++ | [embedded-arena](https://github.com/AntonyPerez0/embedded-arena) |
 
 ## Feedback
 
