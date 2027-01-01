@@ -1,0 +1,87 @@
+# The gate. `factory gate` judges a commit by the version of this file on main, not by the commit's own.
+main = "main"
+remote = "origin"  # where to push main after each landing
+
+[queue]
+batch_max = 3
+core = []              # globs that must land alone, such as "src/auth/**"
+reviews_required = 2   # approvals from models that did not write the change
+
+# List checks from the fastest to the slowest: types, lint, unit tests, integration tests.
+# A check is green only when it exits 0 and `work` finds a count of at least min_work in its output.
+# That count is what stops a check that ran nothing from passing.
+# From the fastest check to the slowest. The first installs the packages that the others need.
+# A check is green only when it exits 0 and the work pattern finds a count of at least min_work in its output.
+[[check]]
+name = "unit"
+run = "npm ci --no-progress && NO_COLOR=1 npm run test:unit"
+work = 'pass (\d+)'
+skips = 'skipped (\d+)'
+max_skips = 0
+timeout = 600
+
+# Compiles and runs every lesson, drill and project with real GCC/G++, as CI does. Needs g++ and gdb.
+[[check]]
+name = "content"
+run = "sh scripts/factory-content-check.sh"
+work = 'content ok: (\d+) modules'
+min_work = 1
+timeout = 1800
+
+# Type-checks and builds the site, including the pre-rendered pages.
+[[check]]
+name = "build"
+run = "npm run build"
+work = 'prerender: (\d+) pages'
+min_work = 10
+timeout = 900
+
+[[platform]]
+name = "local"
+runner = "local"
+
+# Plants small bugs on the lines a change touches. The change is red if the tests miss one. Files in a language it does not know are left out.
+# [mutation]
+# test = "python3 -m unittest discover -s tests -f"
+# files = ["src/**"]
+# max_mutants = 20              # for each change that lands
+
+# Runs each seed twice. The output must be the same both times.
+# [sim]
+# run = "python3 tests/sim.py --seed {seed}"
+# seeds = 20
+
+# Compares with main in A B B A rounds. metric is instructions, cpu, wall or rss. The script must print the same result every time.
+# [[bench]]
+# name = "startup"
+# run = "python3 bench/startup.py"
+# metric = "cpu"
+# max_regression = 0.05
+
+# Any command that reads a prompt on stdin and edits the current directory fits here. The four models must differ.
+# These four come from one vendor, so they share more blind spots than models from four vendors would.
+[models.builder_a]
+name = "claude-opus-5-6"
+cmd = ["claude", "-p", "--model", "claude-opus-5-6", "--output-format", "json", "--permission-mode", "acceptEdits", "--allowedTools", "Bash,Read,Edit,Write,Glob,Grep", "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence"]
+
+[models.builder_b]
+name = "claude-sonnet-5-6"
+cmd = ["claude", "-p", "--model", "claude-sonnet-5-6", "--output-format", "json", "--permission-mode", "acceptEdits", "--allowedTools", "Bash,Read,Edit,Write,Glob,Grep", "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence"]
+
+[models.reviewer_1]
+name = "claude-opus-5-5"
+cmd = ["claude", "-p", "--model", "claude-opus-5-5", "--output-format", "json", "--permission-mode", "acceptEdits", "--allowedTools", "Bash,Read,Edit,Write,Glob,Grep", "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence"]
+
+[models.reviewer_2]
+name = "claude-haiku-5-5"
+cmd = ["claude", "-p", "--model", "claude-haiku-5-5", "--output-format", "json", "--permission-mode", "acceptEdits", "--allowedTools", "Bash,Read,Edit,Write,Glob,Grep", "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence"]
+
+[limits]
+review_rounds = 2
+agent_timeout = 1800   # seconds
+
+# Work that an alert started lands unattended only while the last `window` builds meet these.
+[trust]
+window = 20
+min_one_shot = 0.8
+max_reverts = 0

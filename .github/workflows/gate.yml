@@ -1,0 +1,45 @@
+# The github platforms in factory.toml. The merge queue pushes a commit to factory/gate/<sha> and waits for these jobs.
+name: gate
+on:
+  push:
+    branches: ["factory/gate/**"]
+permissions:
+  contents: read
+
+env:
+  # PLACEHOLDER: what pip installs to get the `factory` package. The jobs fail while it is not set.
+  # Set it once: gh variable set FACTORY_SOURCE --body "git+https://github.com/OWNER/software-factory@COMMIT"
+  # In the software-factory repo itself, set it to "."
+  FACTORY_SOURCE: ${{ vars.FACTORY_SOURCE }}
+
+jobs:
+  gate:
+    name: gate-${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: linux, runner: ubuntu-latest }
+          - { os: macos, runner: macos-latest }
+          - { os: windows, runner: windows-latest }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install factory
+        run: |
+          if [ -z "$FACTORY_SOURCE" ]; then
+            echo "::error::The repository variable FACTORY_SOURCE is not set. See .github/workflows/gate.yml."
+            exit 1
+          fi
+          python -m pip install "$FACTORY_SOURCE"
+      # Install what your own checks need here.
+      - run: python -m factory gate --checks-only
